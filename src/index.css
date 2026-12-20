@@ -142,11 +142,65 @@
   animation: lp-arrow-down 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Dashboard workspace purposeful micro-animations (MOTION 2, GPU-only, non-looping) */
+@keyframes dash-fade-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes dash-badge-pop {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes dash-scan-highlight {
+  0% {
+    box-shadow: 0 0 0 0 rgba(0, 240, 160, 0.55);
+  }
+  40% {
+    box-shadow: 0 0 0 4px rgba(0, 240, 160, 0.35);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(0, 240, 160, 0);
+  }
+}
+
+.dash-fade {
+  animation: dash-fade-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dash-pop {
+  animation: dash-badge-pop 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dash-scan-flash {
+  animation: dash-scan-highlight 650ms ease-out 1;
+}
+
+input[type="range"].mint-slider {
+  accent-color: #000000;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lp-reveal,
   .lp-logo,
   .lp-arrow-x,
-  .lp-arrow-y {
+  .lp-arrow-y,
+  .dash-fade,
+  .dash-pop,
+  .dash-scan-flash {
     animation: none;
   }
 }

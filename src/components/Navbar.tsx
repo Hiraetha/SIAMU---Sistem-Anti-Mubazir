@@ -7,8 +7,12 @@ export function Navbar() {
   const { pathname } = useLocation();
   const { resetDemoData } = useWarung();
 
-  // Halaman / (1-screen entry) dan /menu-hari-ini (menu publik tanpa chrome admin) punya header sendiri
-  if (pathname === "/" || pathname === "/menu-hari-ini") {
+  // Halaman /, /dashboard (Stitch contextual header), dan /menu-hari-ini punya header sendiri
+  if (
+    pathname === "/" ||
+    pathname === "/dashboard" ||
+    pathname === "/menu-hari-ini"
+  ) {
     return null;
   }
 

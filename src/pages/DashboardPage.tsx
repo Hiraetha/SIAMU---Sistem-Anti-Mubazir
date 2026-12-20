@@ -1,48 +1,40 @@
-import { useMemo, useState, type FormEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
+  ArrowCounterClockwise,
+  ArrowLeft,
+  ArrowRight,
   Calculator,
-  Camera,
   CheckCircle,
-  Clock,
-  MagnifyingGlass,
-  Package,
-  Plus,
+  CircleNotch,
+  Receipt,
   ShieldCheck,
-  Storefront,
-  Tag,
   WarningCircle,
-  WhatsappLogo,
-  XCircle,
 } from "@phosphor-icons/react";
 import { useWarung } from "../context/WarungContext";
 import {
   WARUNG_PROFILE,
-  calculateMarginPercent,
   calculateSupplierTotal,
   formatRupiah,
-  type ExpiryStatus,
-  type GateStatus,
   type IngredientItem,
 } from "../data/warungSeed";
-import { Footer } from "../components/Footer";
 
-type DashboardTab = "gerbang" | "stok" | "resep";
-type StockFilter = "semua" | "kritis" | "segera" | "menipis" | "aman";
-type RecipeFilter = "semua" | "anti-limbah" | "Lauk Utama" | "Sayur" | "Pendamping";
+type StockViewMode = "anti-limbah" | "semua";
 
-function parseInitialTab(param: string | null): DashboardTab {
-  return param === "stok" || param === "resep" || param === "gerbang"
-    ? param
-    : "gerbang";
+function getStockTag(item: IngredientItem): {
+  label: string;
+  highlighted: boolean;
+} {
+  if (item.statusKedaluwarsa === "kritis") {
+    return { label: "Prioritas Anti-Limbah", highlighted: true };
+  }
+  if (item.statusKedaluwarsa === "segera") {
+    return { label: `Segera Olah (${item.sisaHari}h)`, highlighted: false };
+  }
+  return { label: "Aman", highlighted: false };
 }
 
 export function DashboardPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<DashboardTab>(() =>
-    parseInitialTab(searchParams.get("tab"))
-  );
-
   const {
     ingredients,
     recipes,
@@ -50,1155 +42,914 @@ export function DashboardPage() {
     poGate,
     priceProposals,
     publishGate,
-    addIngredient,
     importSimulatedNota,
     selectSupplierForPo,
     decidePoGate,
     decidePriceProposal,
-    toggleMenuForPublish,
-    updatePublishTitle,
     decidePublishGate,
+    resetDemoData,
   } = useWarung();
 
-  const [poNote, setPoNote] = useState(poGate.catatanPemilik);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [stockFilter, setStockFilter] = useState<StockFilter>("semua");
+  const [stockMode, setStockMode] = useState<StockViewMode>("anti-limbah");
+  const [showAllStock, setShowAllStock] = useState(false);
+
+  const [selectedRecipeId, setSelectedRecipeId] = useState<string>(
+    () => recipes[0]?.id ?? "rec-01"
+  );
+  const [portions, setPortions] = useState<number>(40);
+  const [targetMargin, setTargetMargin] = useState<number>(40);
+
   const [scanState, setScanState] = useState<"idle" | "loading" | "done" | "error">("idle");
-  const [scanMessage, setScanMessage] = useState("");
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [newNama, setNewNama] = useState("");
-  const [newKategori, setNewKategori] = useState<IngredientItem["kategori"]>("Sayuran");
-  const [newStok, setNewStok] = useState("");
-  const [newSatuan, setNewSatuan] = useState("kg");
-  const [newSisaHari, setNewSisaHari] = useState("2");
-  const [newHarga, setNewHarga] = useState("");
-  const [formError, setFormError] = useState("");
-  const [recipeFilter, setRecipeFilter] = useState<RecipeFilter>("semua");
-  const [expandedRecipeId, setExpandedRecipeId] = useState<string>("rec-01");
+  const [scanMessage, setScanMessage] = useState<string>("");
+  const [recentScannedIds, setRecentScannedIds] = useState<string[]>([]);
 
-  const handleTabChange = (tab: DashboardTab) => {
-    setActiveTab(tab);
-    setSearchParams({ tab }, { replace: true });
-  };
+  const [gate2ApprovedLocal, setGate2ApprovedLocal] = useState<boolean>(() =>
+    priceProposals.every((p) => p.keputusan === "disetujui")
+  );
 
-  const pendingGatesCount = useMemo(() => {
-    let count = 0;
-    if (poGate.status === "menunggu") count += 1;
-    if (priceProposals.some((p) => p.keputusan === "menunggu")) count += 1;
-    if (publishGate.status === "menunggu") count += 1;
-    return count;
-  }, [poGate.status, priceProposals, publishGate.status]);
+  // Featured quick-tabs (top 3 anti-limbah recipes)
+  const featuredRecipes = useMemo(() => {
+    const antiLimbah = recipes.filter((r) => r.prioritasAntiLimbah);
+    return (antiLimbah.length >= 3 ? antiLimbah : recipes).slice(0, 3);
+  }, [recipes]);
 
-  const criticalItems = useMemo(
-    () => ingredients.filter((i) => i.statusKedaluwarsa === "kritis"),
+  const activeRecipe = useMemo(
+    () => recipes.find((r) => r.id === selectedRecipeId) ?? recipes[0],
+    [recipes, selectedRecipeId]
+  );
+
+  // Filtered stock items sorted by urgency
+  const sortedStock = useMemo(() => {
+    const urgencyRank = { kritis: 0, segera: 1, aman: 2 } as const;
+    const base =
+      stockMode === "anti-limbah"
+        ? ingredients.filter(
+            (i) =>
+              i.statusKedaluwarsa === "kritis" ||
+              i.statusKedaluwarsa === "segera"
+          )
+        : ingredients;
+
+    return [...base].sort(
+      (a, b) =>
+        urgencyRank[a.statusKedaluwarsa] - urgencyRank[b.statusKedaluwarsa] ||
+        a.sisaHari - b.sisaHari
+    );
+  }, [ingredients, stockMode]);
+
+  const visibleStock = showAllStock ? sortedStock : sortedStock.slice(0, 6);
+
+  const criticalCount = useMemo(
+    () => ingredients.filter((i) => i.statusKedaluwarsa === "kritis").length,
     [ingredients]
   );
 
   const criticalValueIdr = useMemo(
     () =>
-      criticalItems.reduce(
-        (sum, item) => sum + item.stok * item.hargaPerSatuan,
-        0
-      ),
-    [criticalItems]
-  );
-
-  const lowStockCount = useMemo(
-    () => ingredients.filter((i) => i.stok < i.stokMinimum).length,
+      ingredients
+        .filter((i) => i.statusKedaluwarsa === "kritis")
+        .reduce((sum, i) => sum + i.stok * i.hargaPerSatuan, 0),
     [ingredients]
   );
 
-  const filteredIngredients = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return ingredients.filter((item) => {
-      const matchesText =
-        q === "" ||
-        item.nama.toLowerCase().includes(q) ||
-        item.kategori.toLowerCase().includes(q);
-      if (!matchesText) return false;
-      if (stockFilter === "kritis") return item.statusKedaluwarsa === "kritis";
-      if (stockFilter === "segera") return item.statusKedaluwarsa === "segera";
-      if (stockFilter === "aman") return item.statusKedaluwarsa === "aman";
-      if (stockFilter === "menipis") return item.stok < item.stokMinimum;
-      return true;
-    });
-  }, [ingredients, searchQuery, stockFilter]);
+  // Deterministic HPP & selling price calculation
+  const calc = useMemo(() => {
+    const hppPerPortion = activeRecipe.hppPerPorsi;
+    const rawSellingPrice = hppPerPortion / (1 - targetMargin / 100);
+    const suggestedPrice = Math.ceil(rawSellingPrice / 500) * 500;
+    const estNetProfit = (suggestedPrice - hppPerPortion) * portions;
+    const totalBatchCost = hppPerPortion * portions;
 
-  const filteredRecipes = useMemo(
-    () =>
-      recipes.filter((r) => {
-        if (recipeFilter === "semua") return true;
-        if (recipeFilter === "anti-limbah") return r.prioritasAntiLimbah;
-        return r.kategori === recipeFilter;
-      }),
-    [recipes, recipeFilter]
+    return {
+      hppPerPortion,
+      suggestedPrice,
+      estNetProfit,
+      totalBatchCost,
+    };
+  }, [activeRecipe, portions, targetMargin]);
+
+  // Supplier comparison for Gate 1
+  const supplierComparisons = useMemo(() => {
+    const list = suppliers.map((s) => ({
+      supplier: s,
+      totals: calculateSupplierTotal(s),
+    }));
+    const maxTotal = Math.max(...list.map((x) => x.totals.total));
+    return { list, maxTotal };
+  }, [suppliers]);
+
+  const selectedSupplierEntry =
+    supplierComparisons.list.find(
+      (s) => s.supplier.id === poGate.selectedSupplierId
+    ) ?? supplierComparisons.list[0];
+
+  const poSavings = Math.max(
+    0,
+    supplierComparisons.maxTotal - selectedSupplierEntry.totals.total
   );
 
-  const handleSimulatedNotaScan = (simulateFailure = false) => {
+  // Gate statuses
+  const gate1Approved = poGate.status === "disetujui";
+  const gate2Approved =
+    gate2ApprovedLocal ||
+    (priceProposals.length > 0 &&
+      priceProposals.every((p) => p.keputusan === "disetujui"));
+  const gate3Approved = publishGate.status === "disetujui";
+
+  const approvedCount =
+    (gate1Approved ? 1 : 0) +
+    (gate2Approved ? 1 : 0) +
+    (gate3Approved ? 1 : 0);
+
+  const handleScanNota = () => {
+    if (scanState === "loading") return;
     setScanState("loading");
-    setScanMessage("Membaca item belanja dan harga satuan dari foto nota pasar...");
+    setScanMessage("Memindai item belanja & harga satuan dari nota pasar...");
+
     window.setTimeout(() => {
-      if (simulateFailure) {
+      try {
+        const added = importSimulatedNota();
+        setRecentScannedIds(added.map((a) => a.id));
+        setScanState("done");
+        setScanMessage(
+          `Nota dipindai: ${added
+            .map((a) => `${a.nama.replace(" (Nota Pagi)", "")} (${formatRupiah(a.hargaPerSatuan)}/${a.satuan})`)
+            .join(" & ")} ditambahkan.`
+        );
+      } catch {
         setScanState("error");
         setScanMessage(
-          "Foto nota buram dan nominal tidak terbaca. Unggah ulang foto yang lebih terang atau masukkan bahan secara manual."
+          "Gagal memindai nota simulasi. Silakan coba klik ulang."
         );
-        return;
       }
-      const added = importSimulatedNota();
-      setScanState("done");
-      setScanMessage(
-        `Berhasil mengekstrak ${added.length} bahan dari nota pagi: ${added
-          .map((a) => a.nama)
-          .join(", ")}.`
+    }, 480);
+  };
+
+  const handleToggleGate1 = () => {
+    decidePoGate(
+      gate1Approved ? "menunggu" : "disetujui",
+      poGate.catatanPemilik
+    );
+  };
+
+  const handleToggleGate2 = () => {
+    const nextApproved = !gate2Approved;
+    setGate2ApprovedLocal(nextApproved);
+    priceProposals.forEach((proposal) => {
+      decidePriceProposal(
+        proposal.recipeId,
+        nextApproved ? "disetujui" : "menunggu"
       );
-    }, 650);
-  };
-
-  const handleManualAdd = (event: FormEvent) => {
-    event.preventDefault();
-    const namaTrim = newNama.trim();
-    const stokNum = Number(newStok);
-    const sisaNum = Number(newSisaHari);
-    const hargaNum = Number(newHarga);
-
-    if (!namaTrim) return setFormError("Nama bahan wajib diisi.");
-    if (!Number.isFinite(stokNum) || stokNum <= 0)
-      return setFormError("Jumlah stok harus angka lebih dari 0.");
-    if (!Number.isFinite(hargaNum) || hargaNum < 500)
-      return setFormError("Harga per satuan minimal Rp 500.");
-
-    const status: ExpiryStatus =
-      sisaNum <= 1 ? "kritis" : sisaNum <= 3 ? "segera" : "aman";
-
-    addIngredient({
-      nama: namaTrim,
-      kategori: newKategori,
-      stok: stokNum,
-      satuan: newSatuan.trim() || "kg",
-      stokMinimum: Math.max(1, Math.round(stokNum * 0.4)),
-      sisaHari: Math.max(1, sisaNum),
-      statusKedaluwarsa: status,
-      hargaPerSatuan: hargaNum,
-      sumberInput: "Manual",
     });
-
-    setNewNama("");
-    setNewStok("");
-    setNewHarga("");
-    setFormError("");
-    setShowAddForm(false);
   };
 
-  const selectedSupplier =
-    suppliers.find((s) => s.id === poGate.selectedSupplierId) ?? suppliers[0];
-  const selectedSupplierTotals = calculateSupplierTotal(selectedSupplier);
+  const handleToggleGate3 = () => {
+    decidePublishGate(gate3Approved ? "menunggu" : "disetujui");
+  };
+
+  const handleResetDemo = () => {
+    resetDemoData();
+    setStockMode("anti-limbah");
+    setShowAllStock(false);
+    setSelectedRecipeId(recipes[0]?.id ?? "rec-01");
+    setPortions(40);
+    setTargetMargin(40);
+    setScanState("idle");
+    setScanMessage("");
+    setRecentScannedIds([]);
+    setGate2ApprovedLocal(false);
+  };
 
   return (
-    <div className="min-h-[calc(100dvh-64px)] bg-canvas text-ink flex flex-col">
-      {/* Header & KPI Strip */}
-      <section className="border-b border-hairline bg-surface">
-        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-ai-soft px-2.5 py-0.5 text-xs font-semibold text-ai">
-                {WARUNG_PROFILE.labelSeed}
-              </span>
-              <h1 className="mt-2 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-                {WARUNG_PROFILE.nama}
-              </h1>
-              <p className="mt-1 text-sm text-muted">
-                {WARUNG_PROFILE.alamat} · Buka {WARUNG_PROFILE.jamBuka}
-              </p>
-            </div>
-
+    <div className="min-h-[100dvh] bg-mint-canvas text-mint-ink font-body antialiased selection:bg-spring-mint selection:text-mint-ink pb-28 sm:pb-24">
+      <div className="mx-auto flex max-w-[1280px] flex-col gap-6 px-4 py-5 sm:px-6 lg:py-6">
+        {/* Top Contextual Header (Stitch layout) */}
+        <header className="lp-reveal flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
             <Link
-              to="/menu-hari-ini"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
+              to="/"
+              className="inline-flex min-h-[44px] items-center gap-2.5 rounded-[28px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint-ink"
             >
-              <WhatsappLogo size={18} weight="bold" aria-hidden="true" />
-              <span>Buka Menu Publik Hari Ini</span>
+              <img
+                src="/siamu-logo.jpg"
+                alt="Logo SIAMU"
+                width={40}
+                height={40}
+                fetchPriority="high"
+                decoding="async"
+                className="h-10 w-10 shrink-0 rounded-[12px] object-cover shadow-[0_2px_8px_rgba(0,0,0,0.06)]"
+              />
+              <span className="font-display text-[22px] font-bold leading-none tracking-[-0.02em] text-mint-ink">
+                SIAMU
+              </span>
             </Link>
+
+            <span className="inline-flex items-center gap-2 rounded-full border border-mint-outline bg-mint-card px-3.5 py-1.5 text-[13px] font-semibold text-mint-ink">
+              <span
+                className="h-2 w-2 shrink-0 rounded-full bg-spring-mint"
+                aria-hidden="true"
+              />
+              <span>Demo Langsung · {WARUNG_PROFILE.nama}</span>
+            </span>
           </div>
 
-          {/* 4 KPI Cards (Daun & Rempah Semantic Colors) */}
-          <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-xl border border-hairline bg-canvas p-4">
-              <p className="text-xs font-semibold text-muted">
-                Berisiko Kedaluwarsa (≤ 24 Jam)
-              </p>
-              <p className="mt-1 font-mono text-xl font-bold text-danger tabular-nums sm:text-2xl">
-                {formatRupiah(criticalValueIdr)}
-              </p>
-              <p className="mt-0.5 text-xs text-muted">
-                {criticalItems.length} bahan kritis dari {ingredients.length} stok
-              </p>
-            </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              to="/"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-4 py-2 text-[14px] font-semibold text-mint-ink transition-[background-color,transform] duration-150 ease-out hover:bg-mint-subtle active:scale-[0.985] motion-reduce:transform-none motion-reduce:transition-none"
+            >
+              <ArrowLeft size={16} weight="bold" aria-hidden="true" />
+              <span>Beranda</span>
+            </Link>
 
-            <div className="rounded-xl border border-hairline bg-canvas p-4">
-              <p className="text-xs font-semibold text-muted">
-                Stok Menipis (Butuh PO)
-              </p>
-              <p className="mt-1 font-mono text-xl font-bold text-culinary tabular-nums sm:text-2xl">
-                {lowStockCount} bahan
-              </p>
-              <p className="mt-0.5 text-xs text-muted">
-                3 supplier lokal siap dibandingkan
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-amber-200 bg-hitl-soft/40 p-4">
-              <p className="text-xs font-semibold text-hitl">
-                Menunggu Persetujuan HITL
-              </p>
-              <p className="mt-1 font-mono text-xl font-bold text-ink tabular-nums sm:text-2xl">
-                {pendingGatesCount} / 3 gerbang
-              </p>
-              <p className="mt-0.5 text-xs text-hitl">
-                Kendali penuh di tangan pemilik
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-green-200 bg-brand-soft p-4">
-              <p className="text-xs font-semibold text-brand">
-                Menu Publik Tayang
-              </p>
-              <p className="mt-1 font-mono text-xl font-bold text-brand tabular-nums sm:text-2xl">
-                {publishGate.selectedRecipeIds.length} menu
-              </p>
-              <p className="mt-0.5 text-xs text-muted">
-                {publishGate.status === "disetujui"
-                  ? "Aktif di /menu-hari-ini"
-                  : "Menunggu ACC publikasi"}
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={handleScanNota}
+              disabled={scanState === "loading"}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-[36px] border border-mint-ink bg-spring-mint px-5 py-2 text-[14px] font-semibold text-mint-ink transition-[background-color,transform] duration-150 ease-out hover:-translate-y-0.5 hover:bg-spring-mint-hover active:translate-y-0 active:scale-[0.985] disabled:opacity-70 motion-reduce:transform-none motion-reduce:transition-none"
+            >
+              {scanState === "loading" ? (
+                <CircleNotch
+                  size={17}
+                  weight="bold"
+                  aria-hidden="true"
+                  className="animate-spin motion-reduce:animate-none"
+                />
+              ) : (
+                <Receipt size={17} weight="bold" aria-hidden="true" />
+              )}
+              <span>
+                {scanState === "loading"
+                  ? "Memindai Nota..."
+                  : "Simulasi Scan Nota Baru"}
+              </span>
+            </button>
           </div>
+        </header>
 
-          {/* Workspace Tabs */}
+        {/* Scan Nota Feedback Banner (aria-live) */}
+        {scanMessage && (
           <div
-            role="tablist"
-            aria-label="Bagian workspace warung"
-            className="mt-6 flex flex-wrap gap-2"
+            role="status"
+            aria-live="polite"
+            className={`dash-fade flex flex-wrap items-center justify-between gap-2 rounded-[20px] border px-4 py-3 text-[14px] font-medium ${
+              scanState === "error"
+                ? "border-mint-ink bg-mint-card text-mint-ink"
+                : "border-mint-ink bg-spring-mint/45 text-mint-ink"
+            }`}
           >
-            {(
-              [
-                ["gerbang", `3 Gerbang HITL (${pendingGatesCount} menunggu)`, ShieldCheck],
-                ["stok", `Stok & Scan Nota (${ingredients.length})`, Package],
-                ["resep", `Menu & HPP (${recipes.length} resep)`, Calculator],
-              ] as const
-            ).map(([key, label, Icon]) => {
-              const active = activeTab === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => handleTabChange(key)}
-                  className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg border px-4 text-sm font-semibold transition-colors ${
-                    active
-                      ? "border-brand bg-brand text-white"
-                      : "border-hairline bg-surface text-muted hover:text-ink hover:border-stone-300"
-                  }`}
-                >
-                  <Icon size={17} weight="bold" aria-hidden="true" />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      <main
-        id="konten-utama"
-        className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 lg:px-8"
-      >
-        {/* TAB 1: 3 GERBANG HITL */}
-        {activeTab === "gerbang" && (
-          <div className="space-y-6">
-            {/* GERBANG 1: PO SUPPLIER */}
-            <section
-              aria-labelledby="gerbang-1-title"
-              className={`rounded-xl border bg-surface p-5 sm:p-6 ${
-                poGate.status === "menunggu"
-                  ? "border-amber-300 ring-2 ring-amber-400/40 shadow-sm"
-                  : "border-hairline"
-              }`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline pb-4">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-teal-200 bg-ai-soft text-ai">
-                    <Storefront size={20} weight="bold" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <span className="font-mono text-xs font-semibold text-ai">
-                      GATE #1 · AI Tool: compare_supplier_prices
-                    </span>
-                    <h2
-                      id="gerbang-1-title"
-                      className="text-lg font-bold text-ink sm:text-xl"
-                    >
-                      Persetujuan PO Supplier (Restok 4 Bahan Menipis)
-                    </h2>
-                  </div>
-                </div>
-                <GateStatusPill
-                  status={poGate.status}
-                  timestamp={poGate.waktuKeputusan}
-                />
-              </div>
-
-              <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
-                {suppliers.map((sup) => {
-                  const totals = calculateSupplierTotal(sup);
-                  const isSelected = sup.id === poGate.selectedSupplierId;
-                  return (
-                    <button
-                      key={sup.id}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => selectSupplierForPo(sup.id)}
-                      className={`flex flex-col justify-between rounded-xl border p-4 text-left transition-colors ${
-                        isSelected
-                          ? "border-brand bg-brand-soft/70 ring-1 ring-brand"
-                          : "border-hairline bg-surface hover:border-stone-300"
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-sm text-ink">
-                            {sup.nama}
-                          </span>
-                          {isSelected && (
-                            <CheckCircle
-                              size={18}
-                              weight="fill"
-                              aria-hidden="true"
-                              className="shrink-0 text-brand"
-                            />
-                          )}
-                        </div>
-                        <p className="mt-0.5 text-xs text-muted">
-                          {sup.lokasi} · Antar {sup.jamAntar}
-                        </p>
-
-                        <ul className="mt-3 space-y-1 border-t border-hairline pt-2.5 text-xs text-ink">
-                          {sup.quotes.map((q) => (
-                            <li
-                              key={q.ingredientId}
-                              className="flex justify-between gap-2"
-                            >
-                              <span className="text-muted">
-                                {q.namaBahan} ({q.qtyOrder} {q.satuan})
-                              </span>
-                              <span className="font-mono font-semibold text-ink tabular-nums">
-                                {formatRupiah(q.qtyOrder * q.hargaSatuan)}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-
-                      <div className="mt-3 border-t border-hairline pt-2.5">
-                        <div className="flex justify-between text-xs text-muted">
-                          <span>Ongkir</span>
-                          <span>
-                            {totals.ongkir === 0
-                              ? "Gratis ongkir"
-                              : formatRupiah(totals.ongkir)}
-                          </span>
-                        </div>
-                        <div className="mt-1 flex justify-between text-sm font-bold text-ink">
-                          <span>Total PO</span>
-                          <span className="font-mono tabular-nums text-brand">
-                            {formatRupiah(totals.total)}
-                          </span>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="mt-5 flex flex-col gap-3 rounded-xl border border-hairline bg-subtle p-4 lg:flex-row lg:items-end">
-                <div className="flex-1">
-                  <label
-                    htmlFor="catatan-po"
-                    className="block text-xs font-semibold text-ink"
-                  >
-                    Catatan pengiriman untuk {selectedSupplier.nama} (opsional)
-                  </label>
-                  <input
-                    id="catatan-po"
-                    type="text"
-                    value={poNote}
-                    onChange={(e) => setPoNote(e.target.value)}
-                    placeholder="Contoh: Pilih telur ukuran sedang, antar sebelum jam 06.30"
-                    className="mt-1.5 min-h-[42px] w-full rounded-lg border border-hairline bg-surface px-3 text-sm text-ink placeholder:text-muted"
-                  />
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => decidePoGate("ditolak", poNote)}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-red-200 bg-danger-soft px-4 text-sm font-semibold text-danger hover:bg-red-100 transition-colors"
-                  >
-                    <XCircle size={17} weight="bold" aria-hidden="true" />
-                    <span>Tunda / Reject</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => decidePoGate("disetujui", poNote)}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
-                  >
-                    <CheckCircle size={17} weight="bold" aria-hidden="true" />
-                    <span>
-                      Approve PO ({formatRupiah(selectedSupplierTotals.total)})
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </section>
-
-            {/* GERBANG 2: PERUBAHAN HARGA JUAL */}
-            <section
-              aria-labelledby="gerbang-2-title"
-              className={`rounded-xl border bg-surface p-5 sm:p-6 ${
-                priceProposals.some((p) => p.keputusan === "menunggu")
-                  ? "border-amber-300 ring-2 ring-amber-400/40 shadow-sm"
-                  : "border-hairline"
-              }`}
-            >
-              <div className="flex items-start gap-3 border-b border-hairline pb-4">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-teal-200 bg-ai-soft text-ai">
-                  <Tag size={20} weight="bold" aria-hidden="true" />
-                </div>
-                <div>
-                  <span className="font-mono text-xs font-semibold text-ai">
-                    GATE #2 · AI Tool: calculate_menu_hpp_and_margin
-                  </span>
-                  <h2
-                    id="gerbang-2-title"
-                    className="text-lg font-bold text-ink sm:text-xl"
-                  >
-                    Persetujuan Perubahan Harga Jual Menu
-                  </h2>
-                </div>
-              </div>
-
-              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                {priceProposals.map((item) => {
-                  const oldMargin = calculateMarginPercent(
-                    item.hppBaru,
-                    item.hargaLama
-                  );
-                  const newMargin = calculateMarginPercent(
-                    item.hppBaru,
-                    item.hargaUsulan
-                  );
-
-                  return (
-                    <article
-                      key={item.recipeId}
-                      className="flex flex-col justify-between rounded-xl border border-hairline bg-canvas p-4"
-                    >
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="text-base font-bold text-ink">
-                            {item.namaResep}
-                          </h3>
-                          <GateStatusPill status={item.keputusan} />
-                        </div>
-                        <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                          {item.alasan}
-                        </p>
-
-                        <dl className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-hairline bg-surface p-3 text-xs">
-                          <div>
-                            <dt className="text-muted">HPP Pasti</dt>
-                            <dd className="mt-0.5 font-mono font-bold text-ink tabular-nums">
-                              {formatRupiah(item.hppBaru)}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-muted">Harga Lama</dt>
-                            <dd className="mt-0.5 font-mono font-semibold text-muted tabular-nums">
-                              {formatRupiah(item.hargaLama)} ({oldMargin}%)
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="font-semibold text-brand">
-                              Usulan Baru
-                            </dt>
-                            <dd className="mt-0.5 font-mono font-bold text-brand tabular-nums">
-                              {formatRupiah(item.hargaUsulan)} ({newMargin}%)
-                            </dd>
-                          </div>
-                        </dl>
-                      </div>
-
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            decidePriceProposal(item.recipeId, "ditolak")
-                          }
-                          className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink hover:bg-subtle transition-colors"
-                        >
-                          Tetap {formatRupiah(item.hargaLama)}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            decidePriceProposal(item.recipeId, "disetujui")
-                          }
-                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand px-4 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
-                        >
-                          <CheckCircle size={15} weight="bold" aria-hidden="true" />
-                          <span>Approve {formatRupiah(item.hargaUsulan)}</span>
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* GERBANG 3: PUBLIKASI MENU WA / STORY */}
-            <section
-              aria-labelledby="gerbang-3-title"
-              className={`rounded-xl border bg-surface p-5 sm:p-6 ${
-                publishGate.status === "menunggu"
-                  ? "border-amber-300 ring-2 ring-amber-400/40 shadow-sm"
-                  : "border-hairline"
-              }`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline pb-4">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-orange-200 bg-culinary-soft text-culinary">
-                    <WhatsappLogo size={20} weight="bold" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <span className="font-mono text-xs font-semibold text-culinary">
-                      GATE #3 · AI Tool: propose_daily_menu_publish
-                    </span>
-                    <h2
-                      id="gerbang-3-title"
-                      className="text-lg font-bold text-ink sm:text-xl"
-                    >
-                      Persetujuan Publikasi Menu Spesial WA &amp; Story
-                    </h2>
-                  </div>
-                </div>
-                <GateStatusPill
-                  status={publishGate.status}
-                  timestamp={publishGate.waktuPublikasi}
-                />
-              </div>
-
-              <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
-                <div className="lg:col-span-7 space-y-4">
-                  <div>
-                    <label
-                      htmlFor="judul-promo-menu"
-                      className="block text-xs font-semibold text-ink"
-                    >
-                      Judul papan menu publik hari ini
-                    </label>
-                    <input
-                      id="judul-promo-menu"
-                      type="text"
-                      value={publishGate.judulPromo}
-                      onChange={(e) => updatePublishTitle(e.target.value)}
-                      className="mt-1.5 min-h-[42px] w-full rounded-lg border border-hairline bg-canvas px-3 text-sm text-ink"
-                    />
-                  </div>
-
-                  <fieldset>
-                    <legend className="text-xs font-semibold text-ink">
-                      Pilih menu anti-limbah yang ditayangkan (
-                      {publishGate.selectedRecipeIds.length} dipilih)
-                    </legend>
-                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {recipes.slice(0, 8).map((recipe) => {
-                        const checked = publishGate.selectedRecipeIds.includes(
-                          recipe.id
-                        );
-                        return (
-                          <label
-                            key={recipe.id}
-                            className={`flex min-h-[44px] items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
-                              checked
-                                ? "border-brand bg-brand-soft"
-                                : "border-hairline bg-surface hover:border-stone-300"
-                            }`}
-                          >
-                            <span className="flex items-center gap-2">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleMenuForPublish(recipe.id)}
-                                className="h-4 w-4 accent-green-700"
-                              />
-                              <span className="font-semibold text-ink">
-                                {recipe.nama}
-                              </span>
-                            </span>
-                            <span className="font-mono font-semibold text-brand tabular-nums">
-                              {formatRupiah(recipe.hargaJualSaatIni)}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </fieldset>
-                </div>
-
-                <div className="lg:col-span-5 flex flex-col justify-between rounded-xl border border-green-200 bg-brand-soft p-5">
-                  <div>
-                    <span className="font-mono text-xs font-semibold text-brand">
-                      Sinkronisasi Langsung → /menu-hari-ini
-                    </span>
-                    <h3 className="mt-1.5 text-lg font-bold text-ink">
-                      {publishGate.judulPromo || "Menu Spesial Hari Ini"}
-                    </h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                      Setelah Anda menyetujui gerbang ini, halaman menu publik
-                      dan format teks WhatsApp otomatis diperbarui sesuai daftar
-                      menu dan harga final.
-                    </p>
-                  </div>
-
-                  <div className="mt-5 flex flex-col gap-2">
-                    <button
-                      type="button"
-                      disabled={publishGate.selectedRecipeIds.length === 0}
-                      onClick={() => decidePublishGate("disetujui")}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-45 transition-colors"
-                    >
-                      <CheckCircle size={17} weight="bold" aria-hidden="true" />
-                      <span>Approve &amp; Publikasikan Menu</span>
-                    </button>
-                    <Link
-                      to="/menu-hari-ini"
-                      className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-hairline bg-surface px-4 text-xs font-semibold text-ink hover:bg-subtle transition-colors"
-                    >
-                      Lihat Hasil di /menu-hari-ini
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* TAB 2: STOK & SCAN NOTA */}
-        {activeTab === "stok" && (
-          <div className="space-y-5">
-            <div className="rounded-xl border border-hairline bg-surface p-4 sm:p-5">
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={scanState === "loading"}
-                    onClick={() => handleSimulatedNotaScan(false)}
-                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50 transition-colors"
-                  >
-                    <Camera size={17} weight="bold" aria-hidden="true" />
-                    <span>
-                      {scanState === "loading"
-                        ? "Memindai Foto Nota..."
-                        : "Simulasi Scan Foto Nota"}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={scanState === "loading"}
-                    onClick={() => handleSimulatedNotaScan(true)}
-                    className="inline-flex min-h-[42px] items-center rounded-lg border border-red-200 bg-danger-soft px-3.5 text-xs font-semibold text-danger hover:bg-red-100 transition-colors"
-                  >
-                    Uji Error Foto Buram
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-expanded={showAddForm}
-                    onClick={() => setShowAddForm((prev) => !prev)}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-hairline bg-subtle px-3.5 text-sm font-semibold text-ink hover:border-stone-300 transition-colors"
-                  >
-                    <Plus size={16} weight="bold" aria-hidden="true" />
-                    <span>{showAddForm ? "Tutup Form" : "Tambah Manual"}</span>
-                  </button>
-                </div>
-
-                <div className="relative w-full lg:w-72">
-                  <label htmlFor="cari-stok" className="sr-only">
-                    Cari bahan baku warung
-                  </label>
-                  <MagnifyingGlass
-                    size={16}
-                    weight="bold"
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-                  />
-                  <input
-                    id="cari-stok"
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari bahan atau kategori..."
-                    className="min-h-[42px] w-full rounded-lg border border-hairline bg-canvas pl-9 pr-3 text-sm text-ink placeholder:text-muted"
-                  />
-                </div>
-              </div>
-
-              {scanState !== "idle" && (
-                <div
-                  role={scanState === "error" ? "alert" : "status"}
-                  className={`mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-xs font-medium ${
-                    scanState === "error"
-                      ? "border-red-200 bg-danger-soft text-danger"
-                      : scanState === "loading"
-                        ? "border-teal-200 bg-ai-soft text-ai"
-                        : "border-green-200 bg-brand-soft text-brand"
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    {scanState === "error" && (
-                      <WarningCircle size={18} weight="bold" aria-hidden="true" />
-                    )}
-                    {scanState === "loading" && (
-                      <Clock size={18} weight="bold" aria-hidden="true" />
-                    )}
-                    {scanState === "done" && (
-                      <CheckCircle size={18} weight="bold" aria-hidden="true" />
-                    )}
-                    <span>{scanMessage}</span>
-                  </div>
-                  {scanState === "error" && (
-                    <button
-                      type="button"
-                      onClick={() => handleSimulatedNotaScan(false)}
-                      className="rounded-lg bg-danger px-3 py-1.5 text-xs font-semibold text-white"
-                    >
-                      Coba Pindai Ulang
-                    </button>
-                  )}
-                </div>
+            <div className="flex items-center gap-2">
+              {scanState === "error" ? (
+                <WarningCircle size={18} weight="bold" aria-hidden="true" />
+              ) : (
+                <CheckCircle size={18} weight="bold" aria-hidden="true" />
               )}
-
-              {showAddForm && (
-                <form
-                  onSubmit={handleManualAdd}
-                  noValidate
-                  className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-hairline bg-canvas p-4 sm:grid-cols-2 lg:grid-cols-6"
-                >
-                  <div className="lg:col-span-2">
-                    <label
-                      htmlFor="input-nama-bahan"
-                      className="block text-xs font-semibold text-ink"
-                    >
-                      Nama Bahan
-                    </label>
-                    <input
-                      id="input-nama-bahan"
-                      type="text"
-                      value={newNama}
-                      onChange={(e) => setNewNama(e.target.value)}
-                      placeholder="Contoh: Buncis Segar"
-                      className="mt-1 min-h-[40px] w-full rounded-lg border border-hairline bg-surface px-3 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="input-kategori"
-                      className="block text-xs font-semibold text-ink"
-                    >
-                      Kategori
-                    </label>
-                    <select
-                      id="input-kategori"
-                      value={newKategori}
-                      onChange={(e) =>
-                        setNewKategori(
-                          e.target.value as IngredientItem["kategori"]
-                        )
-                      }
-                      className="mt-1 min-h-[40px] w-full rounded-lg border border-hairline bg-surface px-2.5 text-sm"
-                    >
-                      <option value="Sayuran">Sayuran</option>
-                      <option value="Protein">Protein</option>
-                      <option value="Bumbu">Bumbu</option>
-                      <option value="Pokok">Pokok</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="input-stok"
-                      className="block text-xs font-semibold text-ink"
-                    >
-                      Stok ({newSatuan})
-                    </label>
-                    <div className="mt-1 flex gap-1.5">
-                      <input
-                        id="input-stok"
-                        type="number"
-                        step="0.1"
-                        value={newStok}
-                        onChange={(e) => setNewStok(e.target.value)}
-                        placeholder="2"
-                        className="min-h-[40px] w-full rounded-lg border border-hairline bg-surface px-2.5 text-sm"
-                      />
-                      <input
-                        aria-label="Satuan bahan"
-                        type="text"
-                        value={newSatuan}
-                        onChange={(e) => setNewSatuan(e.target.value)}
-                        className="min-h-[40px] w-16 rounded-lg border border-hairline bg-surface px-2 text-sm"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="input-sisa-hari"
-                      className="block text-xs font-semibold text-ink"
-                    >
-                      Sisa Hari
-                    </label>
-                    <input
-                      id="input-sisa-hari"
-                      type="number"
-                      min="1"
-                      value={newSisaHari}
-                      onChange={(e) => setNewSisaHari(e.target.value)}
-                      className="mt-1 min-h-[40px] w-full rounded-lg border border-hairline bg-surface px-3 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="input-harga"
-                      className="block text-xs font-semibold text-ink"
-                    >
-                      Harga Satuan (Rp)
-                    </label>
-                    <input
-                      id="input-harga"
-                      type="number"
-                      value={newHarga}
-                      onChange={(e) => setNewHarga(e.target.value)}
-                      placeholder="15000"
-                      className="mt-1 min-h-[40px] w-full rounded-lg border border-hairline bg-surface px-3 text-sm"
-                    />
-                  </div>
-
-                  {formError && (
-                    <p
-                      role="alert"
-                      className="sm:col-span-2 lg:col-span-6 text-xs font-semibold text-danger"
-                    >
-                      {formError}
-                    </p>
-                  )}
-
-                  <div className="sm:col-span-2 lg:col-span-6 flex justify-end">
-                    <button
-                      type="submit"
-                      className="inline-flex min-h-[40px] items-center rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover"
-                    >
-                      Simpan ke Daftar Stok
-                    </button>
-                  </div>
-                </form>
-              )}
+              <span>{scanMessage}</span>
             </div>
-
-            {/* Filter pills */}
-            <div
-              role="group"
-              aria-label="Filter status stok"
-              className="flex flex-wrap gap-2"
-            >
-              {(
-                [
-                  ["semua", "Semua Bahan"],
-                  ["kritis", "Kritis (≤ 1 Hari)"],
-                  ["segera", "Segera (2–3 Hari)"],
-                  ["menipis", "Stok Menipis"],
-                  ["aman", "Aman"],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={stockFilter === key}
-                  onClick={() => setStockFilter(key)}
-                  className={`min-h-[38px] rounded-full border px-3.5 text-xs font-semibold transition-colors ${
-                    stockFilter === key
-                      ? "border-brand bg-brand text-white"
-                      : "border-hairline bg-surface text-muted hover:text-ink"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {filteredIngredients.length === 0 ? (
-              <div className="rounded-xl border border-hairline bg-surface p-8 text-center">
-                <p className="text-base font-bold text-ink">
-                  Tidak ada bahan yang cocok dengan &ldquo;{searchQuery}&rdquo;
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setStockFilter("semua");
-                  }}
-                  className="mt-4 inline-flex min-h-[40px] items-center rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover"
-                >
-                  Tampilkan Semua Bahan
-                </button>
-              </div>
-            ) : (
-              <div className="overflow-x-auto rounded-xl border border-hairline bg-surface">
-                <table className="w-full min-w-[680px] border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-hairline bg-subtle text-xs font-semibold text-muted">
-                      <th className="px-4 py-3">Bahan &amp; Kategori</th>
-                      <th className="px-4 py-3">Sisa Kedaluwarsa</th>
-                      <th className="px-4 py-3">Stok Saat Ini</th>
-                      <th className="px-4 py-3">Harga Satuan</th>
-                      <th className="px-4 py-3">Sumber</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-hairline">
-                    {filteredIngredients.map((item) => {
-                      const isLow = item.stok < item.stokMinimum;
-                      return (
-                        <tr key={item.id} className="hover:bg-canvas">
-                          <td className="px-4 py-3">
-                            <p className="font-semibold text-ink">{item.nama}</p>
-                            <p className="text-xs text-muted">{item.kategori}</p>
-                          </td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                                item.statusKedaluwarsa === "kritis"
-                                  ? "bg-danger-soft text-danger"
-                                  : item.statusKedaluwarsa === "segera"
-                                    ? "bg-hitl-soft text-hitl"
-                                    : "bg-brand-soft text-brand"
-                              }`}
-                            >
-                              {item.sisaHari} hari ({item.statusKedaluwarsa})
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 font-mono text-xs tabular-nums">
-                            <span className="font-semibold text-ink">
-                              {item.stok} {item.satuan}
-                            </span>
-                            {isLow && (
-                              <span className="ml-2 inline-block rounded-full bg-culinary-soft px-2 py-0.5 font-sans text-xs font-semibold text-culinary">
-                                Menipis (min {item.stokMinimum})
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 font-mono text-xs font-semibold text-ink tabular-nums">
-                            {formatRupiah(item.hargaPerSatuan)}/{item.satuan}
-                          </td>
-                          <td className="px-4 py-3 text-xs text-muted">
-                            {item.sumberInput}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+            {scanState === "error" && (
+              <button
+                type="button"
+                onClick={handleScanNota}
+                className="min-h-[36px] rounded-full bg-mint-ink px-3.5 text-[13px] font-semibold text-mint-on-dark"
+              >
+                Coba Lagi
+              </button>
             )}
           </div>
         )}
 
-        {/* TAB 3: MENU & HPP DETERMINISTIK */}
-        {activeTab === "resep" && (
-          <div className="space-y-5">
-            <div
-              role="group"
-              aria-label="Filter kategori resep"
-              className="flex flex-wrap gap-2"
+        {/* Main 2-Column Interactive Workspace */}
+        <main
+          id="konten-utama"
+          className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12"
+        >
+          {/* LEFT COLUMN (7/12): Step 01 Stok + Step 02 Kalkulator HPP Live */}
+          <section className="flex flex-col gap-6 lg:col-span-7">
+            {/* CARD 01: Stok Dapur & Prioritas Anti-Limbah */}
+            <article
+              className="lp-reveal flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] sm:p-6"
+              style={{ animationDelay: "70ms" }}
             >
-              {(
-                [
-                  ["semua", `Semua Resep (${recipes.length})`],
-                  ["anti-limbah", "Prioritas Anti-Limbah"],
-                  ["Lauk Utama", "Lauk Utama"],
-                  ["Sayur", "Sayur"],
-                  ["Pendamping", "Pendamping"],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={recipeFilter === key}
-                  onClick={() => setRecipeFilter(key)}
-                  className={`min-h-[38px] rounded-full border px-3.5 text-xs font-semibold transition-colors ${
-                    recipeFilter === key
-                      ? "border-brand bg-brand text-white"
-                      : "border-hairline bg-surface text-muted hover:text-ink"
-                  }`}
+              <header className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-spring-mint font-body text-[13px] font-bold leading-none tabular-nums text-mint-ink">
+                    01
+                  </span>
+                  <div>
+                    <h1 className="font-display text-[20px] font-semibold leading-[1.25] tracking-[-0.01em] text-mint-ink">
+                      Stok Dapur &amp; Prioritas Anti-Limbah
+                    </h1>
+                    <p className="font-body text-[14px] font-medium text-mint-muted">
+                      {ingredients.length} bahan tersinkron · {criticalCount}{" "}
+                      bahan kritis ≤ 24 jam ({formatRupiah(criticalValueIdr)})
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Filter tampilan stok"
+                  className="inline-flex items-center gap-1 rounded-full border border-mint-outline bg-mint-subtle p-1"
                 >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {filteredRecipes.map((recipe) => {
-                const margin = calculateMarginPercent(
-                  recipe.hppPerPorsi,
-                  recipe.hargaJualSaatIni
-                );
-                const isOpen = expandedRecipeId === recipe.id;
-
-                return (
-                  <article
-                    key={recipe.id}
-                    className={`rounded-xl border p-5 ${
-                      recipe.prioritasAntiLimbah
-                        ? "border-orange-200 bg-surface"
-                        : "border-hairline bg-surface"
+                  <button
+                    type="button"
+                    aria-pressed={stockMode === "anti-limbah"}
+                    onClick={() => {
+                      setStockMode("anti-limbah");
+                      setShowAllStock(false);
+                    }}
+                    className={`min-h-[38px] rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 ${
+                      stockMode === "anti-limbah"
+                        ? "bg-mint-ink text-mint-on-dark"
+                        : "text-mint-muted hover:text-mint-ink"
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-semibold text-muted">
-                            {recipe.kategori}
-                          </span>
-                          {recipe.prioritasAntiLimbah && (
-                            <span className="rounded-full bg-culinary-soft px-2 py-0.5 text-xs font-semibold text-culinary">
-                              Prioritas Anti-Limbah
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="mt-1 text-lg font-bold text-ink">
-                          {recipe.nama}
-                        </h3>
-                      </div>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${
-                          margin < 38
-                            ? "bg-danger-soft text-danger"
-                            : "bg-brand-soft text-brand"
+                    Prioritas ({sortedStock.length > 0 && stockMode === "anti-limbah" ? sortedStock.length : ingredients.filter((i) => i.statusKedaluwarsa !== "aman").length})
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={stockMode === "semua"}
+                    onClick={() => {
+                      setStockMode("semua");
+                      setShowAllStock(false);
+                    }}
+                    className={`min-h-[38px] rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 ${
+                      stockMode === "semua"
+                        ? "bg-mint-ink text-mint-on-dark"
+                        : "text-mint-muted hover:text-mint-ink"
+                    }`}
+                  >
+                    Semua ({ingredients.length})
+                  </button>
+                </div>
+              </header>
+
+              {/* Compact Ingredient Stock Grid */}
+              {visibleStock.length === 0 ? (
+                <div className="rounded-[24px] border border-mint-outline bg-mint-subtle p-6 text-center text-[14px] font-medium text-mint-muted">
+                  Belum ada bahan pada kategori ini.
+                </div>
+              ) : (
+                <div
+                  key={`${stockMode}-${showAllStock ? "all" : "compact"}`}
+                  className="dash-fade grid grid-cols-1 gap-3 sm:grid-cols-3"
+                >
+                  {visibleStock.map((item) => {
+                    const tag = getStockTag(item);
+                    const isNewlyScanned = recentScannedIds.includes(item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        className={`flex flex-col justify-between gap-1.5 rounded-[24px] border border-mint-outline bg-mint-subtle p-4 ${
+                          isNewlyScanned ? "dash-scan-flash border-mint-ink" : ""
                         }`}
                       >
-                        Margin {margin}%
-                      </span>
-                    </div>
-
-                    <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-hairline bg-canvas p-3 text-xs">
-                      <div>
-                        <p className="text-muted">HPP / Porsi</p>
-                        <p className="mt-0.5 font-mono font-bold text-ink tabular-nums">
-                          {formatRupiah(recipe.hppPerPorsi)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-muted">Harga Jual</p>
-                        <p className="mt-0.5 font-mono font-bold text-brand tabular-nums">
-                          {formatRupiah(recipe.hargaJualSaatIni)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-muted">Target Porsi</p>
-                        <p className="mt-0.5 font-mono font-bold text-ink tabular-nums">
-                          {recipe.porsiTarget} porsi
-                        </p>
-                      </div>
-                    </div>
-
-                    {recipe.bahanKritisTerpakai.length > 0 && (
-                      <p className="mt-3 text-xs text-muted">
-                        Menyelamatkan:{" "}
-                        <span className="font-semibold text-culinary">
-                          {recipe.bahanKritisTerpakai.join(", ")}
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-display text-[15px] font-bold leading-snug text-mint-ink">
+                            {item.nama}
+                          </span>
+                          <span className="shrink-0 font-body text-[13px] font-semibold tabular-nums text-mint-ink">
+                            {item.stok} {item.satuan}
+                          </span>
+                        </div>
+                        <span className="text-[13px] font-medium tabular-nums text-mint-muted">
+                          {formatRupiah(item.hargaPerSatuan)}/{item.satuan}
                         </span>
-                      </p>
-                    )}
+                        <span
+                          className={`mt-1 inline-flex self-start rounded-full px-2.5 py-0.5 text-[12px] font-bold ${
+                            tag.highlighted
+                              ? "bg-spring-mint text-mint-ink"
+                              : "border border-mint-outline bg-mint-card text-mint-muted"
+                          }`}
+                        >
+                          {tag.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() =>
-                        setExpandedRecipeId(isOpen ? "" : recipe.id)
-                      }
-                      className="mt-3 text-xs font-semibold text-ai underline underline-offset-4 hover:text-teal-900"
+              {sortedStock.length > 6 && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllStock((prev) => !prev)}
+                    className="min-h-[44px] rounded-full border border-mint-outline bg-mint-card px-4 py-2 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle"
+                  >
+                    {showAllStock
+                      ? "Tampilkan Ringkas (6 Bahan)"
+                      : `Lihat Semua ${sortedStock.length} Bahan`}
+                  </button>
+                </div>
+              )}
+            </article>
+
+            {/* CARD 02: Kalkulator Resep & HPP Deterministik Live */}
+            <article
+              className="lp-reveal flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] sm:p-6"
+              style={{ animationDelay: "140ms" }}
+            >
+              <header className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-spring-mint font-body text-[13px] font-bold leading-none tabular-nums text-mint-ink">
+                    02
+                  </span>
+                  <div>
+                    <h2 className="font-display text-[20px] font-semibold leading-[1.25] tracking-[-0.01em] text-mint-ink">
+                      Kalkulator Resep &amp; HPP Deterministik
+                    </h2>
+                    <p className="font-body text-[14px] font-medium text-mint-muted">
+                      Ubah jumlah porsi &amp; target margin untuk kalkulasi
+                      real-time
+                    </p>
+                  </div>
+                </div>
+
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-mint-outline bg-mint-subtle px-3 py-1 text-[13px] font-semibold text-mint-ink">
+                  <Calculator size={15} weight="bold" aria-hidden="true" />
+                  <span>100% Deterministik</span>
+                </span>
+              </header>
+
+              {/* Recipe Tabs + All 12 Recipes Selector */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="tablist"
+                  aria-label="Pilih menu unggulan"
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  {featuredRecipes.map((rec) => {
+                    const active = rec.id === activeRecipe.id;
+                    return (
+                      <button
+                        key={rec.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setSelectedRecipeId(rec.id)}
+                        className={`min-h-[44px] rounded-[28px] px-4 py-2 text-[14px] font-semibold transition-colors duration-150 active:scale-[0.985] motion-reduce:transform-none ${
+                          active
+                            ? "bg-mint-ink text-mint-on-dark"
+                            : "border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
+                        }`}
+                      >
+                        {rec.nama}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label className="sr-only" htmlFor="select-all-recipes">
+                  Pilih dari semua 12 resep warung
+                </label>
+                <select
+                  id="select-all-recipes"
+                  value={activeRecipe.id}
+                  onChange={(e) => setSelectedRecipeId(e.target.value)}
+                  className="min-h-[44px] rounded-[28px] border border-mint-outline bg-mint-card px-3.5 py-2 text-[13px] font-semibold text-mint-ink focus-visible:outline-2 focus-visible:outline-mint-ink"
+                >
+                  {recipes.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.prioritasAntiLimbah ? "★ " : ""}
+                      {r.nama} ({r.kategori})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Interactive Sliders: Porsi & Margin */}
+              <div className="grid grid-cols-1 gap-4 rounded-[28px] border border-mint-outline bg-mint-subtle p-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="input-porsi"
+                      className="text-[14px] font-semibold text-mint-ink"
                     >
-                      {isOpen
-                        ? "Sembunyikan rincian HPP"
-                        : "Lihat rincian HPP deterministik"}
-                    </button>
+                      Target Porsi Hari Ini
+                    </label>
+                    <span className="font-display text-[20px] font-bold tabular-nums text-mint-ink">
+                      {portions} porsi
+                    </span>
+                  </div>
+                  <input
+                    id="input-porsi"
+                    type="range"
+                    min={10}
+                    max={100}
+                    step={5}
+                    value={portions}
+                    aria-valuetext={`${portions} porsi`}
+                    onChange={(e) => setPortions(Number(e.target.value))}
+                    className="mint-slider h-6 w-full cursor-pointer"
+                  />
+                </div>
 
-                    {isOpen && (
-                      <dl className="mt-3 divide-y divide-hairline rounded-lg border border-hairline bg-subtle px-3.5 py-1.5 text-xs">
-                        {recipe.rincianHpp.map((row) => (
-                          <div
-                            key={row.bahan}
-                            className="flex justify-between gap-2 py-2"
-                          >
-                            <dt className="text-ink">
-                              {row.bahan}{" "}
-                              <span className="text-muted">({row.takaran})</span>
-                            </dt>
-                            <dd className="font-mono font-semibold text-ink tabular-nums">
-                              {formatRupiah(row.biaya)}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                    )}
-                  </article>
-                );
-              })}
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="input-margin"
+                      className="text-[14px] font-semibold text-mint-ink"
+                    >
+                      Target Margin Laba
+                    </label>
+                    <span className="font-display text-[20px] font-bold tabular-nums text-mint-ink">
+                      {targetMargin}%
+                    </span>
+                  </div>
+                  <input
+                    id="input-margin"
+                    type="range"
+                    min={20}
+                    max={60}
+                    step={5}
+                    value={targetMargin}
+                    aria-valuetext={`${targetMargin} persen`}
+                    onChange={(e) => setTargetMargin(Number(e.target.value))}
+                    className="mint-slider h-6 w-full cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {/* Live Ingredient Breakdown Table */}
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-mint-outline text-[12px] font-bold uppercase tracking-wide text-mint-muted">
+                      <th className="py-2 pr-3">Bahan Baku</th>
+                      <th className="px-3 py-2 text-right">Takaran / Porsi</th>
+                      <th className="px-3 py-2 text-right">Biaya / Porsi</th>
+                      <th className="py-2 pl-3 text-right">
+                        Subtotal ({portions}x)
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody
+                    key={activeRecipe.id}
+                    className="dash-fade divide-y divide-mint-outline"
+                  >
+                    {activeRecipe.rincianHpp.map((row) => (
+                      <tr key={row.bahan}>
+                        <td className="py-2.5 pr-3 text-[14px] font-medium text-mint-ink">
+                          {row.bahan}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-[14px] tabular-nums text-mint-muted">
+                          {row.takaran}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-[14px] tabular-nums text-mint-muted">
+                          {formatRupiah(row.biaya)}
+                        </td>
+                        <td className="py-2.5 pl-3 text-right text-[14px] font-semibold tabular-nums text-mint-ink">
+                          {formatRupiah(row.biaya * portions)}
+                        </td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <td className="py-2.5 pr-3 text-[14px] font-medium text-mint-ink">
+                        Gas, Minyak &amp; Kemasan Operasional
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-[14px] tabular-nums text-mint-muted">
+                        1 porsi
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-[14px] tabular-nums text-mint-muted">
+                        {formatRupiah(activeRecipe.biayaOperasionalPerPorsi)}
+                      </td>
+                      <td className="py-2.5 pl-3 text-right text-[14px] font-semibold tabular-nums text-mint-ink">
+                        {formatRupiah(
+                          activeRecipe.biayaOperasionalPerPorsi * portions
+                        )}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* 4 Live Calculated KPIs */}
+              <div className="grid grid-cols-2 gap-3 pt-1 sm:grid-cols-4">
+                <div className="flex flex-col gap-0.5 rounded-[24px] border border-mint-outline bg-mint-subtle p-4">
+                  <span className="text-[12px] font-bold text-mint-muted">
+                    HPP / Porsi
+                  </span>
+                  <span className="font-display text-[20px] font-bold tabular-nums text-mint-ink">
+                    {formatRupiah(calc.hppPerPortion)}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-0.5 rounded-[24px] border border-mint-ink bg-spring-mint p-4">
+                  <span className="text-[12px] font-bold text-mint-ink">
+                    Saran Harga Jual
+                  </span>
+                  <span className="font-display text-[20px] font-bold tabular-nums text-mint-ink">
+                    {formatRupiah(calc.suggestedPrice)}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-0.5 rounded-[24px] border border-mint-outline bg-mint-subtle p-4">
+                  <span className="text-[12px] font-bold text-mint-muted">
+                    Est. Laba Bersih
+                  </span>
+                  <span className="font-display text-[20px] font-bold tabular-nums text-mint-ink">
+                    {formatRupiah(calc.estNetProfit)}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-0.5 rounded-[24px] border border-mint-outline bg-mint-subtle p-4">
+                  <span className="text-[12px] font-bold text-mint-muted">
+                    Bahan Kritis Diolah
+                  </span>
+                  <span className="font-display text-[20px] font-bold tabular-nums text-mint-ink">
+                    {activeRecipe.bahanKritisTerpakai.length > 0
+                      ? `${activeRecipe.bahanKritisTerpakai.length} bahan`
+                      : "Reguler"}
+                  </span>
+                </div>
+              </div>
+            </article>
+          </section>
+
+          {/* RIGHT COLUMN (5/12): Step 03 — 3 Gerbang Approval Pemilik (HITL) */}
+          <aside className="flex flex-col gap-6 lg:col-span-5">
+            <article
+              className="lp-reveal flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] sm:p-6"
+              style={{ animationDelay: "210ms" }}
+            >
+              <header className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-spring-mint font-body text-[13px] font-bold leading-none tabular-nums text-mint-ink">
+                    03
+                  </span>
+                  <div>
+                    <h2 className="font-display text-[20px] font-semibold leading-[1.25] tracking-[-0.01em] text-mint-ink">
+                      3 Gerbang Approval Pemilik
+                    </h2>
+                    <p className="font-body text-[14px] font-medium text-mint-muted">
+                      AI mengusulkan, pemilik yang memutuskan
+                    </p>
+                  </div>
+                </div>
+
+                <span
+                  key={approvedCount}
+                  className="dash-pop shrink-0 rounded-full bg-mint-ink px-3.5 py-1 text-[13px] font-bold tabular-nums text-mint-on-dark"
+                >
+                  {approvedCount} / 3
+                </span>
+              </header>
+
+              {/* GATE 1: PO Supplier (with live 3-supplier selector) */}
+              <div className="flex flex-col gap-3 rounded-[24px] border border-mint-outline bg-mint-subtle p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-[12px] font-bold uppercase tracking-wide text-mint-muted">
+                      Gerbang 1 · PO Supplier
+                    </span>
+                    <h3 className="font-display text-[18px] font-bold leading-snug text-mint-ink">
+                      Restok 4 Bahan Menipis
+                    </h3>
+                  </div>
+                  <span
+                    key={`g1-${gate1Approved}`}
+                    className={`dash-pop shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-bold ${
+                      gate1Approved
+                        ? "bg-spring-mint text-mint-ink"
+                        : "border border-mint-outline bg-mint-card text-mint-muted"
+                    }`}
+                  >
+                    {gate1Approved ? "Disetujui" : "Menunggu"}
+                  </span>
+                </div>
+
+                {/* 3 Supplier Comparison Pills */}
+                <div
+                  role="group"
+                  aria-label="Pilih supplier PO"
+                  className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+                >
+                  {supplierComparisons.list.map(({ supplier, totals }) => {
+                    const selected = supplier.id === poGate.selectedSupplierId;
+                    return (
+                      <button
+                        key={supplier.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => selectSupplierForPo(supplier.id)}
+                        className={`flex min-h-[44px] flex-col justify-between rounded-[16px] border p-2.5 text-left transition-colors duration-150 ${
+                          selected
+                            ? "border-mint-ink bg-mint-card shadow-xs"
+                            : "border-mint-outline bg-mint-card/60 hover:bg-mint-card"
+                        }`}
+                      >
+                        <span className="text-[12px] font-bold leading-tight text-mint-ink">
+                          {supplier.nama}
+                        </span>
+                        <span className="mt-1 text-[12px] font-semibold tabular-nums text-mint-muted">
+                          {formatRupiah(totals.total)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <p className="text-[13px] font-medium leading-relaxed text-mint-muted">
+                  Terpilih:{" "}
+                  <strong className="text-mint-ink">
+                    {selectedSupplierEntry.supplier.nama}
+                  </strong>{" "}
+                  ({selectedSupplierEntry.supplier.jamAntar}
+                  {poSavings > 0
+                    ? `, hemat ${formatRupiah(poSavings)}`
+                    : ""}
+                  ).
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleToggleGate1}
+                  className={`min-h-[44px] w-full rounded-[28px] px-4 py-2.5 text-[14px] font-semibold transition-[background-color,transform] duration-150 active:scale-[0.985] motion-reduce:transform-none ${
+                    gate1Approved
+                      ? "border border-mint-outline bg-mint-card text-mint-muted hover:text-mint-ink"
+                      : "bg-mint-ink text-mint-on-dark hover:bg-mint-ink-hover"
+                  }`}
+                >
+                  {gate1Approved
+                    ? "Batalkan Persetujuan PO"
+                    : `Approve PO (${formatRupiah(selectedSupplierEntry.totals.total)})`}
+                </button>
+              </div>
+
+              {/* GATE 2: Perubahan Harga Jual (live synced with Calculator) */}
+              <div className="flex flex-col gap-3 rounded-[24px] border border-mint-outline bg-mint-subtle p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-[12px] font-bold uppercase tracking-wide text-mint-muted">
+                      Gerbang 2 · Harga Jual
+                    </span>
+                    <h3 className="font-display text-[18px] font-bold leading-snug text-mint-ink">
+                      Update Harga {activeRecipe.nama}
+                    </h3>
+                  </div>
+                  <span
+                    key={`g2-${gate2Approved}`}
+                    className={`dash-pop shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-bold ${
+                      gate2Approved
+                        ? "bg-spring-mint text-mint-ink"
+                        : "border border-mint-outline bg-mint-card text-mint-muted"
+                    }`}
+                  >
+                    {gate2Approved ? "Disetujui" : "Menunggu"}
+                  </span>
+                </div>
+
+                <p className="text-[13px] font-medium leading-relaxed text-mint-muted">
+                  Rekomendasi dari{" "}
+                  <span className="tabular-nums">
+                    {formatRupiah(activeRecipe.hargaJualSaatIni)}
+                  </span>{" "}
+                  menjadi{" "}
+                  <strong className="tabular-nums text-mint-ink">
+                    {formatRupiah(calc.suggestedPrice)}
+                  </strong>{" "}
+                  agar margin {targetMargin}% tetap terjaga.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleToggleGate2}
+                  className={`min-h-[44px] w-full rounded-[28px] px-4 py-2.5 text-[14px] font-semibold transition-[background-color,transform] duration-150 active:scale-[0.985] motion-reduce:transform-none ${
+                    gate2Approved
+                      ? "border border-mint-outline bg-mint-card text-mint-muted hover:text-mint-ink"
+                      : "bg-mint-ink text-mint-on-dark hover:bg-mint-ink-hover"
+                  }`}
+                >
+                  {gate2Approved
+                    ? "Batalkan Persetujuan Harga"
+                    : "Approve Harga Baru"}
+                </button>
+              </div>
+
+              {/* GATE 3: Publikasi Menu WA / Story (live synced to /menu-hari-ini) */}
+              <div className="flex flex-col gap-3 rounded-[24px] border border-mint-outline bg-mint-subtle p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-[12px] font-bold uppercase tracking-wide text-mint-muted">
+                      Gerbang 3 · Publikasi Menu
+                    </span>
+                    <h3 className="font-display text-[18px] font-bold leading-snug text-mint-ink">
+                      Kirim Menu ke WA &amp; Story
+                    </h3>
+                  </div>
+                  <span
+                    key={`g3-${gate3Approved}`}
+                    className={`dash-pop shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-bold ${
+                      gate3Approved
+                        ? "bg-spring-mint text-mint-ink"
+                        : "border border-mint-outline bg-mint-card text-mint-muted"
+                    }`}
+                  >
+                    {gate3Approved ? "Disetujui" : "Menunggu"}
+                  </span>
+                </div>
+
+                <p className="rounded-[12px] border border-mint-outline bg-mint-card p-3 text-[13px] italic leading-relaxed text-mint-ink">
+                  &ldquo;Siap santap hari ini di {WARUNG_PROFILE.nama}!{" "}
+                  {activeRecipe.nama} ({formatRupiah(calc.suggestedPrice)})
+                  fresh {portions} porsi. Pesan sebelum kehabisan!&rdquo;
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleToggleGate3}
+                  className={`min-h-[44px] w-full rounded-[36px] px-4 py-2.5 text-[14px] font-semibold transition-[background-color,transform] duration-150 active:scale-[0.985] motion-reduce:transform-none ${
+                    gate3Approved
+                      ? "border border-mint-outline bg-mint-card text-mint-muted hover:text-mint-ink"
+                      : "border border-mint-ink bg-spring-mint text-mint-ink hover:bg-spring-mint-hover"
+                  }`}
+                >
+                  {gate3Approved
+                    ? "Batalkan Publikasi"
+                    : "Approve & Publikasikan"}
+                </button>
+              </div>
+
+              {/* All Approved Banner (3/3) */}
+              {approvedCount === 3 && (
+                <div
+                  role="status"
+                  className="dash-fade flex flex-wrap items-center justify-between gap-2 rounded-[24px] border border-mint-ink bg-spring-mint p-4 text-mint-ink"
+                >
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck size={20} weight="bold" aria-hidden="true" />
+                    <span className="text-[14px] font-semibold">
+                      Semua gerbang disetujui. Operasional siap jalan!
+                    </span>
+                  </div>
+                </div>
+              )}
+            </article>
+          </aside>
+        </main>
+
+        {/* Minimal Footer */}
+        <footer className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] font-medium text-mint-muted">
+          <span>
+            SIAMU · Kalkulasi HPP Deterministik untuk Warung Makan Indonesia
+          </span>
+          <span>Kendali Penuh Pemilik di 3 Gerbang HITL</span>
+        </footer>
+      </div>
+
+      {/* Bottom Operational Summary & Action Bar */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-40 px-4 sm:bottom-4 sm:px-6">
+        <div className="pointer-events-auto mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3 rounded-[28px] border border-mint-ink bg-mint-card px-4 py-3 shadow-[0_10px_30px_rgba(0,0,0,0.1)] sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5" aria-hidden="true">
+              {[gate1Approved, gate2Approved, gate3Approved].map(
+                (done, idx) => (
+                  <span
+                    key={idx}
+                    className={`h-2.5 w-6 rounded-full transition-colors duration-150 ${
+                      done
+                        ? "bg-spring-mint border border-mint-ink"
+                        : "bg-mint-subtle border border-mint-outline"
+                    }`}
+                  />
+                )
+              )}
             </div>
+            <span className="text-[14px] font-semibold tabular-nums text-mint-ink">
+              {approvedCount} / 3 Gerbang Disetujui
+            </span>
           </div>
-        )}
-      </main>
 
-      <Footer />
+          <div className="flex flex-1 items-center justify-end gap-2.5 sm:flex-none">
+            <button
+              type="button"
+              onClick={handleResetDemo}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-subtle px-4 py-2 text-[14px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-card active:scale-[0.985] motion-reduce:transform-none"
+            >
+              <ArrowCounterClockwise
+                size={16}
+                weight="bold"
+                aria-hidden="true"
+              />
+              <span>Reset Demo</span>
+            </button>
+
+            <Link
+              to="/menu-hari-ini"
+              className="group inline-flex min-h-[44px] items-center gap-2 rounded-[28px] bg-mint-ink px-5 py-2.5 text-[14px] font-semibold text-mint-on-dark transition-[background-color,transform] duration-150 hover:-translate-y-0.5 hover:bg-mint-ink-hover active:translate-y-0 active:scale-[0.985] motion-reduce:transform-none motion-reduce:transition-none"
+            >
+              <span>Lihat Menu Publik</span>
+              <ArrowRight
+                size={16}
+                weight="bold"
+                aria-hidden="true"
+                className="transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transform-none"
+              />
+            </Link>
+          </div>
+        </div>
+      </div>
     </div>
-  );
-}
-
-function GateStatusPill({
-  status,
-  timestamp,
-}: {
-  status: GateStatus;
-  timestamp?: string;
-}) {
-  if (status === "disetujui") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-green-200 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">
-        <CheckCircle size={14} weight="fill" aria-hidden="true" />
-        <span>Disetujui{timestamp ? ` · ${timestamp}` : ""}</span>
-      </span>
-    );
-  }
-  if (status === "ditolak") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-danger-soft px-3 py-1 text-xs font-semibold text-danger">
-        <XCircle size={14} weight="fill" aria-hidden="true" />
-        <span>Ditunda / Ditolak{timestamp ? ` · ${timestamp}` : ""}</span>
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-hitl-soft px-3 py-1 text-xs font-semibold text-hitl">
-      <Clock size={14} weight="bold" aria-hidden="true" />
-      <span>Menunggu Persetujuan Pemilik</span>
-    </span>
   );
 }

@@ -1,7 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  ArrowCounterClockwise,
   Calculator,
   Camera,
   CheckCircle,
@@ -23,6 +22,7 @@ import {
   calculateSupplierTotal,
   formatRupiah,
   type ExpiryStatus,
+  type GateStatus,
   type IngredientItem,
 } from "../data/warungSeed";
 import { Footer } from "../components/Footer";
@@ -32,10 +32,9 @@ type StockFilter = "semua" | "kritis" | "segera" | "menipis" | "aman";
 type RecipeFilter = "semua" | "anti-limbah" | "Lauk Utama" | "Sayur" | "Pendamping";
 
 function parseInitialTab(param: string | null): DashboardTab {
-  if (param === "stok" || param === "resep" || param === "gerbang") {
-    return param;
-  }
-  return "gerbang";
+  return param === "stok" || param === "resep" || param === "gerbang"
+    ? param
+    : "gerbang";
 }
 
 export function DashboardPage() {
@@ -59,13 +58,9 @@ export function DashboardPage() {
     toggleMenuForPublish,
     updatePublishTitle,
     decidePublishGate,
-    resetDemoData,
   } = useWarung();
 
-  // Gate 1 local note state
   const [poNote, setPoNote] = useState(poGate.catatanPemilik);
-
-  // Inventory tab state (search, filter, loading simulation for scan nota, manual add form with validation)
   const [searchQuery, setSearchQuery] = useState("");
   const [stockFilter, setStockFilter] = useState<StockFilter>("semua");
   const [scanState, setScanState] = useState<"idle" | "loading" | "done" | "error">("idle");
@@ -78,8 +73,6 @@ export function DashboardPage() {
   const [newSisaHari, setNewSisaHari] = useState("2");
   const [newHarga, setNewHarga] = useState("");
   const [formError, setFormError] = useState("");
-
-  // Recipe tab state
   const [recipeFilter, setRecipeFilter] = useState<RecipeFilter>("semua");
   const [expandedRecipeId, setExpandedRecipeId] = useState<string>("rec-01");
 
@@ -96,9 +89,18 @@ export function DashboardPage() {
     return count;
   }, [poGate.status, priceProposals, publishGate.status]);
 
-  const criticalCount = useMemo(
-    () => ingredients.filter((i) => i.statusKedaluwarsa === "kritis").length,
+  const criticalItems = useMemo(
+    () => ingredients.filter((i) => i.statusKedaluwarsa === "kritis"),
     [ingredients]
+  );
+
+  const criticalValueIdr = useMemo(
+    () =>
+      criticalItems.reduce(
+        (sum, item) => sum + item.stok * item.hargaPerSatuan,
+        0
+      ),
+    [criticalItems]
   );
 
   const lowStockCount = useMemo(
@@ -122,13 +124,15 @@ export function DashboardPage() {
     });
   }, [ingredients, searchQuery, stockFilter]);
 
-  const filteredRecipes = useMemo(() => {
-    return recipes.filter((r) => {
-      if (recipeFilter === "semua") return true;
-      if (recipeFilter === "anti-limbah") return r.prioritasAntiLimbah;
-      return r.kategori === recipeFilter;
-    });
-  }, [recipes, recipeFilter]);
+  const filteredRecipes = useMemo(
+    () =>
+      recipes.filter((r) => {
+        if (recipeFilter === "semua") return true;
+        if (recipeFilter === "anti-limbah") return r.prioritasAntiLimbah;
+        return r.kategori === recipeFilter;
+      }),
+    [recipes, recipeFilter]
+  );
 
   const handleSimulatedNotaScan = (simulateFailure = false) => {
     setScanState("loading");
@@ -158,18 +162,11 @@ export function DashboardPage() {
     const sisaNum = Number(newSisaHari);
     const hargaNum = Number(newHarga);
 
-    if (!namaTrim) {
-      setFormError("Nama bahan wajib diisi.");
-      return;
-    }
-    if (!Number.isFinite(stokNum) || stokNum <= 0) {
-      setFormError("Jumlah stok harus angka lebih dari 0.");
-      return;
-    }
-    if (!Number.isFinite(hargaNum) || hargaNum < 500) {
-      setFormError("Harga per satuan minimal Rp 500.");
-      return;
-    }
+    if (!namaTrim) return setFormError("Nama bahan wajib diisi.");
+    if (!Number.isFinite(stokNum) || stokNum <= 0)
+      return setFormError("Jumlah stok harus angka lebih dari 0.");
+    if (!Number.isFinite(hargaNum) || hargaNum < 500)
+      return setFormError("Harga per satuan minimal Rp 500.");
 
     const status: ExpiryStatus =
       sisaNum <= 1 ? "kritis" : sisaNum <= 3 ? "segera" : "aman";
@@ -198,219 +195,204 @@ export function DashboardPage() {
   const selectedSupplierTotals = calculateSupplierTotal(selectedSupplier);
 
   return (
-    <div className="min-h-[calc(100dvh-64px)] bg-white text-black">
-      {/* Workspace Header Band (Spring Mint) */}
-      <section className="border-b border-hairline bg-canvas-mint">
-        <div className="mx-auto max-w-[1200px] px-4 py-7 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+    <div className="min-h-[calc(100dvh-64px)] bg-canvas text-ink flex flex-col">
+      {/* Header & KPI Strip */}
+      <section className="border-b border-hairline bg-surface">
+        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-sm font-semibold text-primary-ink">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-ai-soft px-2.5 py-0.5 text-xs font-semibold text-ai">
                 {WARUNG_PROFILE.labelSeed}
-              </p>
-              <h1 className="mt-1 font-display text-3xl font-bold leading-tight text-black sm:text-4xl">
+              </span>
+              <h1 className="mt-2 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
                 {WARUNG_PROFILE.nama}
               </h1>
-              <p className="mt-1.5 text-sm text-muted">
-                {WARUNG_PROFILE.alamat} · Jam operasional{" "}
-                {WARUNG_PROFILE.jamBuka}
+              <p className="mt-1 text-sm text-muted">
+                {WARUNG_PROFILE.alamat} · Buka {WARUNG_PROFILE.jamBuka}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  resetDemoData();
-                  setPoNote("");
-                  setScanState("idle");
-                  setScanMessage("");
-                }}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-black bg-white px-4 text-sm font-semibold text-black hover:bg-surface-soft"
-              >
-                <ArrowCounterClockwise size={16} weight="bold" aria-hidden="true" />
-                <span>Reset Data Seed</span>
-              </button>
+            <Link
+              to="/menu-hari-ini"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
+            >
+              <WhatsappLogo size={18} weight="bold" aria-hidden="true" />
+              <span>Buka Menu Publik Hari Ini</span>
+            </Link>
+          </div>
 
-              <Link
-                to="/menu-hari-ini"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-black px-5 text-sm font-semibold text-white hover:bg-[#1c2420]"
-              >
-                <WhatsappLogo size={18} weight="bold" aria-hidden="true" />
-                <span>Buka Menu Publik Hari Ini</span>
-              </Link>
+          {/* 4 KPI Cards (Daun & Rempah Semantic Colors) */}
+          <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-xl border border-hairline bg-canvas p-4">
+              <p className="text-xs font-semibold text-muted">
+                Berisiko Kedaluwarsa (≤ 24 Jam)
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-danger tabular-nums sm:text-2xl">
+                {formatRupiah(criticalValueIdr)}
+              </p>
+              <p className="mt-0.5 text-xs text-muted">
+                {criticalItems.length} bahan kritis dari {ingredients.length} stok
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-hairline bg-canvas p-4">
+              <p className="text-xs font-semibold text-muted">
+                Stok Menipis (Butuh PO)
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-culinary tabular-nums sm:text-2xl">
+                {lowStockCount} bahan
+              </p>
+              <p className="mt-0.5 text-xs text-muted">
+                3 supplier lokal siap dibandingkan
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-amber-200 bg-hitl-soft/40 p-4">
+              <p className="text-xs font-semibold text-hitl">
+                Menunggu Persetujuan HITL
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-ink tabular-nums sm:text-2xl">
+                {pendingGatesCount} / 3 gerbang
+              </p>
+              <p className="mt-0.5 text-xs text-hitl">
+                Kendali penuh di tangan pemilik
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-green-200 bg-brand-soft p-4">
+              <p className="text-xs font-semibold text-brand">
+                Menu Publik Tayang
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-brand tabular-nums sm:text-2xl">
+                {publishGate.selectedRecipeIds.length} menu
+              </p>
+              <p className="mt-0.5 text-xs text-muted">
+                {publishGate.status === "disetujui"
+                  ? "Aktif di /menu-hari-ini"
+                  : "Menunggu ACC publikasi"}
+              </p>
             </div>
           </div>
 
-          {/* Focused operational summary built around today's decisions */}
-          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl border border-black/15 bg-white px-4 py-3.5">
-              <p className="text-xs font-semibold text-muted">
-                Gerbang Menunggu ACC Pemilik
-              </p>
-              <p className="mt-1 font-display text-2xl font-bold text-black">
-                {pendingGatesCount} dari 3 gerbang
-              </p>
-            </div>
-            <div className="rounded-2xl border border-black/15 bg-white px-4 py-3.5">
-              <p className="text-xs font-semibold text-muted">
-                Bahan Kritis Kedaluwarsa (&lt;= 24 Jam)
-              </p>
-              <p className="mt-1 font-display text-2xl font-bold text-danger-ink">
-                {criticalCount} bahan dari {ingredients.length} stok
-              </p>
-            </div>
-            <div className="rounded-2xl border border-black/15 bg-white px-4 py-3.5">
-              <p className="text-xs font-semibold text-muted">
-                Stok di Bawah Batas Minimum
-              </p>
-              <p className="mt-1 font-display text-2xl font-bold text-warning-ink">
-                {lowStockCount} bahan butuh PO restok
-              </p>
-            </div>
-          </div>
-
-          {/* Primary Workspace Tabs */}
+          {/* Workspace Tabs */}
           <div
             role="tablist"
             aria-label="Bagian workspace warung"
             className="mt-6 flex flex-wrap gap-2"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "gerbang"}
-              onClick={() => handleTabChange("gerbang")}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-5 text-sm font-semibold transition-colors ${
-                activeTab === "gerbang"
-                  ? "border-black bg-black text-white"
-                  : "border-black/25 bg-white text-black hover:border-black"
-              }`}
-            >
-              <ShieldCheck size={18} weight="bold" aria-hidden="true" />
-              <span>3 Gerbang Approval ({pendingGatesCount} menunggu)</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "stok"}
-              onClick={() => handleTabChange("stok")}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-5 text-sm font-semibold transition-colors ${
-                activeTab === "stok"
-                  ? "border-black bg-black text-white"
-                  : "border-black/25 bg-white text-black hover:border-black"
-              }`}
-            >
-              <Package size={18} weight="bold" aria-hidden="true" />
-              <span>Stok &amp; Scan Nota ({ingredients.length})</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "resep"}
-              onClick={() => handleTabChange("resep")}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-5 text-sm font-semibold transition-colors ${
-                activeTab === "resep"
-                  ? "border-black bg-black text-white"
-                  : "border-black/25 bg-white text-black hover:border-black"
-              }`}
-            >
-              <Calculator size={18} weight="bold" aria-hidden="true" />
-              <span>Menu &amp; HPP ({recipes.length} resep)</span>
-            </button>
+            {(
+              [
+                ["gerbang", `3 Gerbang HITL (${pendingGatesCount} menunggu)`, ShieldCheck],
+                ["stok", `Stok & Scan Nota (${ingredients.length})`, Package],
+                ["resep", `Menu & HPP (${recipes.length} resep)`, Calculator],
+              ] as const
+            ).map(([key, label, Icon]) => {
+              const active = activeTab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => handleTabChange(key)}
+                  className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg border px-4 text-sm font-semibold transition-colors ${
+                    active
+                      ? "border-brand bg-brand text-white"
+                      : "border-hairline bg-surface text-muted hover:text-ink hover:border-stone-300"
+                  }`}
+                >
+                  <Icon size={17} weight="bold" aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>
 
       <main
         id="konten-utama"
-        className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10"
+        className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 lg:px-8"
       >
         {/* TAB 1: 3 GERBANG HITL */}
         {activeTab === "gerbang" && (
-          <div className="flex flex-col gap-8">
+          <div className="space-y-6">
             {/* GERBANG 1: PO SUPPLIER */}
             <section
               aria-labelledby="gerbang-1-title"
-              className="card-asymmetric p-6 sm:p-8"
+              className={`rounded-xl border bg-surface p-5 sm:p-6 ${
+                poGate.status === "menunggu"
+                  ? "border-amber-300 ring-2 ring-amber-400/40 shadow-sm"
+                  : "border-hairline"
+              }`}
             >
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-hairline pb-5">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline pb-4">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-black text-primary">
-                    <Storefront size={22} weight="bold" aria-hidden="true" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-teal-200 bg-ai-soft text-ai">
+                    <Storefront size={20} weight="bold" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="text-xs font-semibold text-primary-ink">
-                      Gerbang 1 dari 3 (Human-in-the-Loop)
-                    </p>
+                    <span className="font-mono text-xs font-semibold text-ai">
+                      GATE #1 · AI Tool: compare_supplier_prices
+                    </span>
                     <h2
                       id="gerbang-1-title"
-                      className="font-display text-2xl font-bold text-black sm:text-3xl"
+                      className="text-lg font-bold text-ink sm:text-xl"
                     >
                       Persetujuan PO Supplier (Restok 4 Bahan Menipis)
                     </h2>
                   </div>
                 </div>
-
                 <GateStatusPill
                   status={poGate.status}
                   timestamp={poGate.waktuKeputusan}
                 />
               </div>
 
-              <p className="mt-4 text-sm text-muted max-w-[70ch]">
-                Pilih salah satu dari 3 supplier lokal di bawah ini untuk
-                membandingkan total harga plus ongkos kirim sebelum menyetujui
-                PO belanja.
-              </p>
-
-              {/* 3 Supplier Comparison Cards */}
-              <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
                 {suppliers.map((sup) => {
                   const totals = calculateSupplierTotal(sup);
                   const isSelected = sup.id === poGate.selectedSupplierId;
-
                   return (
                     <button
                       key={sup.id}
                       type="button"
                       aria-pressed={isSelected}
                       onClick={() => selectSupplierForPo(sup.id)}
-                      className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition-colors ${
+                      className={`flex flex-col justify-between rounded-xl border p-4 text-left transition-colors ${
                         isSelected
-                          ? "border-2 border-black bg-canvas-mint/70"
-                          : "border-hairline bg-white hover:border-black"
+                          ? "border-brand bg-brand-soft/70 ring-1 ring-brand"
+                          : "border-hairline bg-surface hover:border-stone-300"
                       }`}
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-display text-lg font-bold text-black">
+                          <span className="font-bold text-sm text-ink">
                             {sup.nama}
                           </span>
                           {isSelected && (
                             <CheckCircle
-                              size={20}
+                              size={18}
                               weight="fill"
                               aria-hidden="true"
-                              className="shrink-0 text-black"
+                              className="shrink-0 text-brand"
                             />
                           )}
                         </div>
-                        <p className="mt-1 text-xs text-muted">
+                        <p className="mt-0.5 text-xs text-muted">
                           {sup.lokasi} · Antar {sup.jamAntar}
                         </p>
 
-                        <ul className="mt-3 space-y-1.5 border-t border-hairline pt-3 text-xs text-black">
+                        <ul className="mt-3 space-y-1 border-t border-hairline pt-2.5 text-xs text-ink">
                           {sup.quotes.map((q) => (
                             <li
                               key={q.ingredientId}
                               className="flex justify-between gap-2"
                             >
-                              <span>
+                              <span className="text-muted">
                                 {q.namaBahan} ({q.qtyOrder} {q.satuan})
                               </span>
-                              <span className="font-semibold tabular-nums">
+                              <span className="font-mono font-semibold text-ink tabular-nums">
                                 {formatRupiah(q.qtyOrder * q.hargaSatuan)}
                               </span>
                             </li>
@@ -418,18 +400,18 @@ export function DashboardPage() {
                         </ul>
                       </div>
 
-                      <div className="mt-4 border-t border-black/15 pt-3">
+                      <div className="mt-3 border-t border-hairline pt-2.5">
                         <div className="flex justify-between text-xs text-muted">
-                          <span>Ongkos kirim</span>
+                          <span>Ongkir</span>
                           <span>
                             {totals.ongkir === 0
                               ? "Gratis ongkir"
                               : formatRupiah(totals.ongkir)}
                           </span>
                         </div>
-                        <div className="mt-1 flex justify-between font-display text-lg font-bold text-black">
+                        <div className="mt-1 flex justify-between text-sm font-bold text-ink">
                           <span>Total PO</span>
-                          <span className="tabular-nums">
+                          <span className="font-mono tabular-nums text-brand">
                             {formatRupiah(totals.total)}
                           </span>
                         </div>
@@ -439,12 +421,11 @@ export function DashboardPage() {
                 })}
               </div>
 
-              {/* Owner approval form for Gate 1 */}
-              <div className="mt-6 flex flex-col gap-4 rounded-2xl bg-surface-soft p-4 sm:p-5 lg:flex-row lg:items-end lg:justify-between">
+              <div className="mt-5 flex flex-col gap-3 rounded-xl border border-hairline bg-subtle p-4 lg:flex-row lg:items-end">
                 <div className="flex-1">
                   <label
                     htmlFor="catatan-po"
-                    className="block text-sm font-semibold text-black"
+                    className="block text-xs font-semibold text-ink"
                   >
                     Catatan pengiriman untuk {selectedSupplier.nama} (opsional)
                   </label>
@@ -453,29 +434,28 @@ export function DashboardPage() {
                     type="text"
                     value={poNote}
                     onChange={(e) => setPoNote(e.target.value)}
-                    placeholder="Contoh: Tolong pilih telur ukuran sedang, antar sebelum jam 06.30"
-                    className="mt-1.5 w-full rounded-xl border border-black/30 bg-white px-3.5 py-2.5 text-sm text-black placeholder:text-muted"
+                    placeholder="Contoh: Pilih telur ukuran sedang, antar sebelum jam 06.30"
+                    className="mt-1.5 min-h-[42px] w-full rounded-lg border border-hairline bg-surface px-3 text-sm text-ink placeholder:text-muted"
                   />
                 </div>
-
-                <div className="flex flex-col gap-2.5 sm:flex-row">
-                  <button
-                    type="button"
-                    onClick={() => decidePoGate("disetujui", poNote)}
-                    className="btn-primary-pill whitespace-nowrap"
-                  >
-                    <CheckCircle size={18} weight="bold" aria-hidden="true" />
-                    <span>
-                      Setujui PO ({formatRupiah(selectedSupplierTotals.total)})
-                    </span>
-                  </button>
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => decidePoGate("ditolak", poNote)}
-                    className="btn-outline-pill whitespace-nowrap"
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-red-200 bg-danger-soft px-4 text-sm font-semibold text-danger hover:bg-red-100 transition-colors"
                   >
-                    <XCircle size={18} weight="bold" aria-hidden="true" />
-                    <span>Tunda PO</span>
+                    <XCircle size={17} weight="bold" aria-hidden="true" />
+                    <span>Tunda / Reject</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => decidePoGate("disetujui", poNote)}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
+                  >
+                    <CheckCircle size={17} weight="bold" aria-hidden="true" />
+                    <span>
+                      Approve PO ({formatRupiah(selectedSupplierTotals.total)})
+                    </span>
                   </button>
                 </div>
               </div>
@@ -484,28 +464,30 @@ export function DashboardPage() {
             {/* GERBANG 2: PERUBAHAN HARGA JUAL */}
             <section
               aria-labelledby="gerbang-2-title"
-              className="card-asymmetric-alt p-6 sm:p-8"
+              className={`rounded-xl border bg-surface p-5 sm:p-6 ${
+                priceProposals.some((p) => p.keputusan === "menunggu")
+                  ? "border-amber-300 ring-2 ring-amber-400/40 shadow-sm"
+                  : "border-hairline"
+              }`}
             >
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-hairline pb-5">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-black text-primary">
-                    <Tag size={22} weight="bold" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-primary-ink">
-                      Gerbang 2 dari 3 (Human-in-the-Loop)
-                    </p>
-                    <h2
-                      id="gerbang-2-title"
-                      className="font-display text-2xl font-bold text-black sm:text-3xl"
-                    >
-                      Persetujuan Perubahan Harga Jual Menu
-                    </h2>
-                  </div>
+              <div className="flex items-start gap-3 border-b border-hairline pb-4">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-teal-200 bg-ai-soft text-ai">
+                  <Tag size={20} weight="bold" aria-hidden="true" />
+                </div>
+                <div>
+                  <span className="font-mono text-xs font-semibold text-ai">
+                    GATE #2 · AI Tool: calculate_menu_hpp_and_margin
+                  </span>
+                  <h2
+                    id="gerbang-2-title"
+                    className="text-lg font-bold text-ink sm:text-xl"
+                  >
+                    Persetujuan Perubahan Harga Jual Menu
+                  </h2>
                 </div>
               </div>
 
-              <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                 {priceProposals.map((item) => {
                   const oldMargin = calculateMarginPercent(
                     item.hppBaru,
@@ -519,63 +501,62 @@ export function DashboardPage() {
                   return (
                     <article
                       key={item.recipeId}
-                      className="flex flex-col justify-between rounded-2xl border border-hairline bg-white p-5"
+                      className="flex flex-col justify-between rounded-xl border border-hairline bg-canvas p-4"
                     >
                       <div>
-                        <div className="flex items-start justify-between gap-3">
-                          <h3 className="font-display text-xl font-bold text-black">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-base font-bold text-ink">
                             {item.namaResep}
                           </h3>
                           <GateStatusPill status={item.keputusan} />
                         </div>
-
-                        <p className="mt-2 text-sm text-muted leading-relaxed">
+                        <p className="mt-1.5 text-xs leading-relaxed text-muted">
                           {item.alasan}
                         </p>
 
-                        <dl className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-surface-soft p-3 text-xs">
+                        <dl className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-hairline bg-surface p-3 text-xs">
                           <div>
-                            <dt className="text-muted">HPP Terbaru</dt>
-                            <dd className="mt-0.5 font-bold text-black tabular-nums">
+                            <dt className="text-muted">HPP Pasti</dt>
+                            <dd className="mt-0.5 font-mono font-bold text-ink tabular-nums">
                               {formatRupiah(item.hppBaru)}
                             </dd>
                           </div>
                           <div>
                             <dt className="text-muted">Harga Lama</dt>
-                            <dd className="mt-0.5 font-bold text-black tabular-nums">
+                            <dd className="mt-0.5 font-mono font-semibold text-muted tabular-nums">
                               {formatRupiah(item.hargaLama)} ({oldMargin}%)
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-primary-ink font-semibold">
+                            <dt className="font-semibold text-brand">
                               Usulan Baru
                             </dt>
-                            <dd className="mt-0.5 font-bold text-primary-ink tabular-nums">
+                            <dd className="mt-0.5 font-mono font-bold text-brand tabular-nums">
                               {formatRupiah(item.hargaUsulan)} ({newMargin}%)
                             </dd>
                           </div>
                         </dl>
                       </div>
 
-                      <div className="mt-4 flex flex-wrap gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            decidePriceProposal(item.recipeId, "disetujui")
-                          }
-                          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-black px-4 text-sm font-semibold text-white hover:bg-[#1c2420]"
-                        >
-                          <CheckCircle size={16} weight="bold" aria-hidden="true" />
-                          <span>Setujui {formatRupiah(item.hargaUsulan)}</span>
-                        </button>
+                      <div className="mt-4 flex flex-wrap gap-2">
                         <button
                           type="button"
                           onClick={() =>
                             decidePriceProposal(item.recipeId, "ditolak")
                           }
-                          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-black bg-white px-4 text-sm font-semibold text-black hover:bg-surface-soft"
+                          className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink hover:bg-subtle transition-colors"
                         >
-                          <span>Tetap {formatRupiah(item.hargaLama)}</span>
+                          Tetap {formatRupiah(item.hargaLama)}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            decidePriceProposal(item.recipeId, "disetujui")
+                          }
+                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand px-4 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
+                        >
+                          <CheckCircle size={15} weight="bold" aria-hidden="true" />
+                          <span>Approve {formatRupiah(item.hargaUsulan)}</span>
                         </button>
                       </div>
                     </article>
@@ -587,54 +568,59 @@ export function DashboardPage() {
             {/* GERBANG 3: PUBLIKASI MENU WA / STORY */}
             <section
               aria-labelledby="gerbang-3-title"
-              className="card-asymmetric p-6 sm:p-8 border-black"
+              className={`rounded-xl border bg-surface p-5 sm:p-6 ${
+                publishGate.status === "menunggu"
+                  ? "border-amber-300 ring-2 ring-amber-400/40 shadow-sm"
+                  : "border-hairline"
+              }`}
             >
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-hairline pb-5">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline pb-4">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-black bg-primary text-black">
-                    <WhatsappLogo size={22} weight="bold" aria-hidden="true" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-orange-200 bg-culinary-soft text-culinary">
+                    <WhatsappLogo size={20} weight="bold" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="text-xs font-semibold text-primary-ink">
-                      Gerbang 3 dari 3 (Human-in-the-Loop)
-                    </p>
+                    <span className="font-mono text-xs font-semibold text-culinary">
+                      GATE #3 · AI Tool: propose_daily_menu_publish
+                    </span>
                     <h2
                       id="gerbang-3-title"
-                      className="font-display text-2xl font-bold text-black sm:text-3xl"
+                      className="text-lg font-bold text-ink sm:text-xl"
                     >
                       Persetujuan Publikasi Menu Spesial WA &amp; Story
                     </h2>
                   </div>
                 </div>
-
                 <GateStatusPill
                   status={publishGate.status}
                   timestamp={publishGate.waktuPublikasi}
                 />
               </div>
 
-              <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
-                <div className="lg:col-span-7">
-                  <label
-                    htmlFor="judul-promo-menu"
-                    className="block text-sm font-semibold text-black"
-                  >
-                    Judul papan menu publik hari ini
-                  </label>
-                  <input
-                    id="judul-promo-menu"
-                    type="text"
-                    value={publishGate.judulPromo}
-                    onChange={(e) => updatePublishTitle(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-black/30 bg-white px-3.5 py-2.5 text-sm text-black"
-                  />
+              <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
+                <div className="lg:col-span-7 space-y-4">
+                  <div>
+                    <label
+                      htmlFor="judul-promo-menu"
+                      className="block text-xs font-semibold text-ink"
+                    >
+                      Judul papan menu publik hari ini
+                    </label>
+                    <input
+                      id="judul-promo-menu"
+                      type="text"
+                      value={publishGate.judulPromo}
+                      onChange={(e) => updatePublishTitle(e.target.value)}
+                      className="mt-1.5 min-h-[42px] w-full rounded-lg border border-hairline bg-canvas px-3 text-sm text-ink"
+                    />
+                  </div>
 
-                  <fieldset className="mt-4">
-                    <legend className="text-sm font-semibold text-black">
-                      Pilih menu anti-limbah yang ditayangkan ke halaman publik
-                      ({publishGate.selectedRecipeIds.length} dipilih)
+                  <fieldset>
+                    <legend className="text-xs font-semibold text-ink">
+                      Pilih menu anti-limbah yang ditayangkan (
+                      {publishGate.selectedRecipeIds.length} dipilih)
                     </legend>
-                    <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {recipes.slice(0, 8).map((recipe) => {
                         const checked = publishGate.selectedRecipeIds.includes(
                           recipe.id
@@ -642,24 +628,24 @@ export function DashboardPage() {
                         return (
                           <label
                             key={recipe.id}
-                            className={`flex min-h-[48px] items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-sm ${
+                            className={`flex min-h-[44px] items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
                               checked
-                                ? "border-black bg-canvas-mint/70"
-                                : "border-hairline bg-white hover:border-black/40"
+                                ? "border-brand bg-brand-soft"
+                                : "border-hairline bg-surface hover:border-stone-300"
                             }`}
                           >
-                            <span className="flex items-center gap-2.5">
+                            <span className="flex items-center gap-2">
                               <input
                                 type="checkbox"
                                 checked={checked}
                                 onChange={() => toggleMenuForPublish(recipe.id)}
-                                className="h-4 w-4 accent-black"
+                                className="h-4 w-4 accent-green-700"
                               />
-                              <span className="font-medium text-black">
+                              <span className="font-semibold text-ink">
                                 {recipe.nama}
                               </span>
                             </span>
-                            <span className="text-xs font-semibold text-primary-ink tabular-nums">
+                            <span className="font-mono font-semibold text-brand tabular-nums">
                               {formatRupiah(recipe.hargaJualSaatIni)}
                             </span>
                           </label>
@@ -669,36 +655,36 @@ export function DashboardPage() {
                   </fieldset>
                 </div>
 
-                <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl bg-black p-5 text-white">
+                <div className="lg:col-span-5 flex flex-col justify-between rounded-xl border border-green-200 bg-brand-soft p-5">
                   <div>
-                    <p className="text-xs font-semibold text-primary">
-                      Sinkronisasi Langsung ke /menu-hari-ini
-                    </p>
-                    <h3 className="mt-1 font-display text-2xl font-bold text-white">
+                    <span className="font-mono text-xs font-semibold text-brand">
+                      Sinkronisasi Langsung → /menu-hari-ini
+                    </span>
+                    <h3 className="mt-1.5 text-lg font-bold text-ink">
                       {publishGate.judulPromo || "Menu Spesial Hari Ini"}
                     </h3>
-                    <p className="mt-2 text-sm text-white/80">
-                      Menyetujui gerbang ini langsung memperbarui daftar menu
-                      dan teks siaran WhatsApp yang dilihat pelanggan serta
-                      voter QR.
+                    <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                      Setelah Anda menyetujui gerbang ini, halaman menu publik
+                      dan format teks WhatsApp otomatis diperbarui sesuai daftar
+                      menu dan harga final.
                     </p>
                   </div>
 
-                  <div className="mt-6 flex flex-col gap-2.5">
+                  <div className="mt-5 flex flex-col gap-2">
                     <button
                       type="button"
                       disabled={publishGate.selectedRecipeIds.length === 0}
                       onClick={() => decidePublishGate("disetujui")}
-                      className="btn-mint-pill w-full"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-45 transition-colors"
                     >
-                      <CheckCircle size={18} weight="bold" aria-hidden="true" />
-                      <span>Setujui &amp; Tayangkan Menu</span>
+                      <CheckCircle size={17} weight="bold" aria-hidden="true" />
+                      <span>Approve &amp; Publikasikan Menu</span>
                     </button>
                     <Link
                       to="/menu-hari-ini"
-                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-white/30 px-4 text-sm font-semibold text-white hover:bg-white/10"
+                      className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-hairline bg-surface px-4 text-xs font-semibold text-ink hover:bg-subtle transition-colors"
                     >
-                      Lihat Hasil Halaman Menu Publik
+                      Lihat Hasil di /menu-hari-ini
                     </Link>
                   </div>
                 </div>
@@ -707,20 +693,19 @@ export function DashboardPage() {
           </div>
         )}
 
-        {/* TAB 2: STOK & INPUT NOTA */}
+        {/* TAB 2: STOK & SCAN NOTA */}
         {activeTab === "stok" && (
-          <div className="flex flex-col gap-6">
-            {/* Action toolbar: Scan Nota Simulation + Add Manual + Search */}
-            <div className="rounded-3xl border border-hairline bg-surface-soft p-5">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex flex-wrap gap-2.5">
+          <div className="space-y-5">
+            <div className="rounded-xl border border-hairline bg-surface p-4 sm:p-5">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     disabled={scanState === "loading"}
                     onClick={() => handleSimulatedNotaScan(false)}
-                    className="btn-primary-pill"
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50 transition-colors"
                   >
-                    <Camera size={18} weight="bold" aria-hidden="true" />
+                    <Camera size={17} weight="bold" aria-hidden="true" />
                     <span>
                       {scanState === "loading"
                         ? "Memindai Foto Nota..."
@@ -732,7 +717,7 @@ export function DashboardPage() {
                     type="button"
                     disabled={scanState === "loading"}
                     onClick={() => handleSimulatedNotaScan(true)}
-                    className="inline-flex min-h-[44px] items-center rounded-full border border-black/30 bg-white px-4 text-sm font-semibold text-black hover:border-black"
+                    className="inline-flex min-h-[42px] items-center rounded-lg border border-red-200 bg-danger-soft px-3.5 text-xs font-semibold text-danger hover:bg-red-100 transition-colors"
                   >
                     Uji Error Foto Buram
                   </button>
@@ -741,23 +726,22 @@ export function DashboardPage() {
                     type="button"
                     aria-expanded={showAddForm}
                     onClick={() => setShowAddForm((prev) => !prev)}
-                    className="btn-outline-pill"
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-hairline bg-subtle px-3.5 text-sm font-semibold text-ink hover:border-stone-300 transition-colors"
                   >
-                    <Plus size={18} weight="bold" aria-hidden="true" />
+                    <Plus size={16} weight="bold" aria-hidden="true" />
                     <span>{showAddForm ? "Tutup Form" : "Tambah Manual"}</span>
                   </button>
                 </div>
 
-                {/* Real working search box */}
                 <div className="relative w-full lg:w-72">
                   <label htmlFor="cari-stok" className="sr-only">
                     Cari bahan baku warung
                   </label>
                   <MagnifyingGlass
-                    size={18}
+                    size={16}
                     weight="bold"
                     aria-hidden="true"
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
                   />
                   <input
                     id="cari-stok"
@@ -765,32 +749,31 @@ export function DashboardPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Cari bahan atau kategori..."
-                    className="min-h-[44px] w-full rounded-full border border-black/25 bg-white pl-10 pr-4 text-sm text-black placeholder:text-muted"
+                    className="min-h-[42px] w-full rounded-lg border border-hairline bg-canvas pl-9 pr-3 text-sm text-ink placeholder:text-muted"
                   />
                 </div>
               </div>
 
-              {/* Loading / Done / Error Live Feedback Banner (R-27) */}
               {scanState !== "idle" && (
                 <div
                   role={scanState === "error" ? "alert" : "status"}
-                  className={`mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm ${
+                  className={`mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-xs font-medium ${
                     scanState === "error"
-                      ? "border-danger-ink bg-[#fdecec] text-danger-ink"
+                      ? "border-red-200 bg-danger-soft text-danger"
                       : scanState === "loading"
-                        ? "border-black/20 bg-white text-black"
-                        : "border-primary-ink bg-canvas-mint text-black"
+                        ? "border-teal-200 bg-ai-soft text-ai"
+                        : "border-green-200 bg-brand-soft text-brand"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 font-medium">
+                  <div className="flex items-center gap-2">
                     {scanState === "error" && (
-                      <WarningCircle size={20} weight="bold" aria-hidden="true" />
+                      <WarningCircle size={18} weight="bold" aria-hidden="true" />
                     )}
                     {scanState === "loading" && (
-                      <Clock size={20} weight="bold" aria-hidden="true" />
+                      <Clock size={18} weight="bold" aria-hidden="true" />
                     )}
                     {scanState === "done" && (
-                      <CheckCircle size={20} weight="bold" aria-hidden="true" />
+                      <CheckCircle size={18} weight="bold" aria-hidden="true" />
                     )}
                     <span>{scanMessage}</span>
                   </div>
@@ -798,7 +781,7 @@ export function DashboardPage() {
                     <button
                       type="button"
                       onClick={() => handleSimulatedNotaScan(false)}
-                      className="min-h-[36px] rounded-full bg-black px-3.5 text-xs font-semibold text-white"
+                      className="rounded-lg bg-danger px-3 py-1.5 text-xs font-semibold text-white"
                     >
                       Coba Pindai Ulang
                     </button>
@@ -806,17 +789,16 @@ export function DashboardPage() {
                 </div>
               )}
 
-              {/* Manual Add Form with visible labels & inline validation */}
               {showAddForm && (
                 <form
                   onSubmit={handleManualAdd}
                   noValidate
-                  className="mt-4 grid grid-cols-1 gap-4 rounded-2xl border border-black/20 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6"
+                  className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-hairline bg-canvas p-4 sm:grid-cols-2 lg:grid-cols-6"
                 >
                   <div className="lg:col-span-2">
                     <label
                       htmlFor="input-nama-bahan"
-                      className="block text-xs font-semibold text-black"
+                      className="block text-xs font-semibold text-ink"
                     >
                       Nama Bahan
                     </label>
@@ -826,14 +808,13 @@ export function DashboardPage() {
                       value={newNama}
                       onChange={(e) => setNewNama(e.target.value)}
                       placeholder="Contoh: Buncis Segar"
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-black/30 px-3 text-sm"
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-hairline bg-surface px-3 text-sm"
                     />
                   </div>
-
                   <div>
                     <label
                       htmlFor="input-kategori"
-                      className="block text-xs font-semibold text-black"
+                      className="block text-xs font-semibold text-ink"
                     >
                       Kategori
                     </label>
@@ -845,7 +826,7 @@ export function DashboardPage() {
                           e.target.value as IngredientItem["kategori"]
                         )
                       }
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-black/30 bg-white px-3 text-sm"
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-hairline bg-surface px-2.5 text-sm"
                     >
                       <option value="Sayuran">Sayuran</option>
                       <option value="Protein">Protein</option>
@@ -853,11 +834,10 @@ export function DashboardPage() {
                       <option value="Pokok">Pokok</option>
                     </select>
                   </div>
-
                   <div>
                     <label
                       htmlFor="input-stok"
-                      className="block text-xs font-semibold text-black"
+                      className="block text-xs font-semibold text-ink"
                     >
                       Stok ({newSatuan})
                     </label>
@@ -869,24 +849,23 @@ export function DashboardPage() {
                         value={newStok}
                         onChange={(e) => setNewStok(e.target.value)}
                         placeholder="2"
-                        className="min-h-[44px] w-full rounded-xl border border-black/30 px-3 text-sm"
+                        className="min-h-[40px] w-full rounded-lg border border-hairline bg-surface px-2.5 text-sm"
                       />
                       <input
                         aria-label="Satuan bahan"
                         type="text"
                         value={newSatuan}
                         onChange={(e) => setNewSatuan(e.target.value)}
-                        className="min-h-[44px] w-16 rounded-xl border border-black/30 px-2 text-sm"
+                        className="min-h-[40px] w-16 rounded-lg border border-hairline bg-surface px-2 text-sm"
                       />
                     </div>
                   </div>
-
                   <div>
                     <label
                       htmlFor="input-sisa-hari"
-                      className="block text-xs font-semibold text-black"
+                      className="block text-xs font-semibold text-ink"
                     >
-                      Sisa Hari Simpan
+                      Sisa Hari
                     </label>
                     <input
                       id="input-sisa-hari"
@@ -894,14 +873,13 @@ export function DashboardPage() {
                       min="1"
                       value={newSisaHari}
                       onChange={(e) => setNewSisaHari(e.target.value)}
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-black/30 px-3 text-sm"
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-hairline bg-surface px-3 text-sm"
                     />
                   </div>
-
                   <div>
                     <label
                       htmlFor="input-harga"
-                      className="block text-xs font-semibold text-black"
+                      className="block text-xs font-semibold text-ink"
                     >
                       Harga Satuan (Rp)
                     </label>
@@ -911,21 +889,24 @@ export function DashboardPage() {
                       value={newHarga}
                       onChange={(e) => setNewHarga(e.target.value)}
                       placeholder="15000"
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-black/30 px-3 text-sm"
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-hairline bg-surface px-3 text-sm"
                     />
                   </div>
 
                   {formError && (
                     <p
                       role="alert"
-                      className="sm:col-span-2 lg:col-span-6 text-sm font-semibold text-danger-ink"
+                      className="sm:col-span-2 lg:col-span-6 text-xs font-semibold text-danger"
                     >
                       {formError}
                     </p>
                   )}
 
                   <div className="sm:col-span-2 lg:col-span-6 flex justify-end">
-                    <button type="submit" className="btn-primary-pill">
+                    <button
+                      type="submit"
+                      className="inline-flex min-h-[40px] items-center rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover"
+                    >
                       Simpan ke Daftar Stok
                     </button>
                   </div>
@@ -942,8 +923,8 @@ export function DashboardPage() {
               {(
                 [
                   ["semua", "Semua Bahan"],
-                  ["kritis", "Kritis (<= 1 Hari)"],
-                  ["segera", "Segera (2-3 Hari)"],
+                  ["kritis", "Kritis (≤ 1 Hari)"],
+                  ["segera", "Segera (2–3 Hari)"],
                   ["menipis", "Stok Menipis"],
                   ["aman", "Aman"],
                 ] as const
@@ -953,10 +934,10 @@ export function DashboardPage() {
                   type="button"
                   aria-pressed={stockFilter === key}
                   onClick={() => setStockFilter(key)}
-                  className={`min-h-[44px] rounded-full border px-4 text-sm font-semibold ${
+                  className={`min-h-[38px] rounded-full border px-3.5 text-xs font-semibold transition-colors ${
                     stockFilter === key
-                      ? "border-black bg-black text-white"
-                      : "border-hairline bg-white text-black hover:border-black"
+                      ? "border-brand bg-brand text-white"
+                      : "border-hairline bg-surface text-muted hover:text-ink"
                   }`}
                 >
                   {label}
@@ -964,15 +945,10 @@ export function DashboardPage() {
               ))}
             </div>
 
-            {/* Empty State when filter/search returns 0 items (R-27) */}
             {filteredIngredients.length === 0 ? (
-              <div className="rounded-3xl border border-hairline bg-surface-soft p-10 text-center">
-                <p className="font-display text-xl font-bold text-black">
-                  Tidak ada bahan yang cocok dengan pencarian &ldquo;{searchQuery}&rdquo;
-                </p>
-                <p className="mt-2 text-sm text-muted">
-                  Hapus kata kunci atau kembalikan filter ke semua bahan untuk
-                  melihat seluruh {ingredients.length} item stok warung.
+              <div className="rounded-xl border border-hairline bg-surface p-8 text-center">
+                <p className="text-base font-bold text-ink">
+                  Tidak ada bahan yang cocok dengan &ldquo;{searchQuery}&rdquo;
                 </p>
                 <button
                   type="button"
@@ -980,61 +956,59 @@ export function DashboardPage() {
                     setSearchQuery("");
                     setStockFilter("semua");
                   }}
-                  className="btn-primary-pill mt-5"
+                  className="mt-4 inline-flex min-h-[40px] items-center rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover"
                 >
                   Tampilkan Semua Bahan
                 </button>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-3xl border border-hairline bg-white">
+              <div className="overflow-x-auto rounded-xl border border-hairline bg-surface">
                 <table className="w-full min-w-[680px] border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-b border-hairline bg-surface-soft text-xs font-semibold text-black">
-                      <th className="px-4 py-3.5">Bahan &amp; Kategori</th>
-                      <th className="px-4 py-3.5">Sisa Kedaluwarsa</th>
-                      <th className="px-4 py-3.5">Stok Saat Ini</th>
-                      <th className="px-4 py-3.5">Harga Satuan</th>
-                      <th className="px-4 py-3.5">Sumber Data</th>
+                    <tr className="border-b border-hairline bg-subtle text-xs font-semibold text-muted">
+                      <th className="px-4 py-3">Bahan &amp; Kategori</th>
+                      <th className="px-4 py-3">Sisa Kedaluwarsa</th>
+                      <th className="px-4 py-3">Stok Saat Ini</th>
+                      <th className="px-4 py-3">Harga Satuan</th>
+                      <th className="px-4 py-3">Sumber</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-hairline">
                     {filteredIngredients.map((item) => {
                       const isLow = item.stok < item.stokMinimum;
                       return (
-                        <tr key={item.id} className="hover:bg-canvas-mint/25">
-                          <td className="px-4 py-3.5">
-                            <p className="font-semibold text-black">
-                              {item.nama}
-                            </p>
+                        <tr key={item.id} className="hover:bg-canvas">
+                          <td className="px-4 py-3">
+                            <p className="font-semibold text-ink">{item.nama}</p>
                             <p className="text-xs text-muted">{item.kategori}</p>
                           </td>
-                          <td className="px-4 py-3.5">
+                          <td className="px-4 py-3">
                             <span
-                              className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                                 item.statusKedaluwarsa === "kritis"
-                                  ? "bg-[#fdecec] text-danger-ink"
+                                  ? "bg-danger-soft text-danger"
                                   : item.statusKedaluwarsa === "segera"
-                                    ? "bg-[#fff4e5] text-warning-ink"
-                                    : "bg-canvas-mint text-primary-ink"
+                                    ? "bg-hitl-soft text-hitl"
+                                    : "bg-brand-soft text-brand"
                               }`}
                             >
                               {item.sisaHari} hari ({item.statusKedaluwarsa})
                             </span>
                           </td>
-                          <td className="px-4 py-3.5 tabular-nums">
-                            <span className="font-semibold text-black">
+                          <td className="px-4 py-3 font-mono text-xs tabular-nums">
+                            <span className="font-semibold text-ink">
                               {item.stok} {item.satuan}
                             </span>
                             {isLow && (
-                              <span className="ml-2 inline-block rounded-full bg-[#fff4e5] px-2.5 py-0.5 text-xs font-semibold text-warning-ink">
+                              <span className="ml-2 inline-block rounded-full bg-culinary-soft px-2 py-0.5 font-sans text-xs font-semibold text-culinary">
                                 Menipis (min {item.stokMinimum})
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 font-semibold text-black tabular-nums">
+                          <td className="px-4 py-3 font-mono text-xs font-semibold text-ink tabular-nums">
                             {formatRupiah(item.hargaPerSatuan)}/{item.satuan}
                           </td>
-                          <td className="px-4 py-3.5 text-muted">
+                          <td className="px-4 py-3 text-xs text-muted">
                             {item.sumberInput}
                           </td>
                         </tr>
@@ -1049,7 +1023,7 @@ export function DashboardPage() {
 
         {/* TAB 3: MENU & HPP DETERMINISTIK */}
         {activeTab === "resep" && (
-          <div className="flex flex-col gap-6">
+          <div className="space-y-5">
             <div
               role="group"
               aria-label="Filter kategori resep"
@@ -1057,7 +1031,7 @@ export function DashboardPage() {
             >
               {(
                 [
-                  ["semua", "Semua Resep (12)"],
+                  ["semua", `Semua Resep (${recipes.length})`],
                   ["anti-limbah", "Prioritas Anti-Limbah"],
                   ["Lauk Utama", "Lauk Utama"],
                   ["Sayur", "Sayur"],
@@ -1069,10 +1043,10 @@ export function DashboardPage() {
                   type="button"
                   aria-pressed={recipeFilter === key}
                   onClick={() => setRecipeFilter(key)}
-                  className={`min-h-[44px] rounded-full border px-4 text-sm font-semibold ${
+                  className={`min-h-[38px] rounded-full border px-3.5 text-xs font-semibold transition-colors ${
                     recipeFilter === key
-                      ? "border-black bg-black text-white"
-                      : "border-hairline bg-white text-black hover:border-black"
+                      ? "border-brand bg-brand text-white"
+                      : "border-hairline bg-surface text-muted hover:text-ink"
                   }`}
                 >
                   {label}
@@ -1091,54 +1065,64 @@ export function DashboardPage() {
                 return (
                   <article
                     key={recipe.id}
-                    className={`rounded-3xl border p-5 ${
+                    className={`rounded-xl border p-5 ${
                       recipe.prioritasAntiLimbah
-                        ? "border-black bg-canvas-mint/40"
-                        : "border-hairline bg-white"
+                        ? "border-orange-200 bg-surface"
+                        : "border-hairline bg-surface"
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="text-xs font-semibold text-primary-ink">
-                          {recipe.kategori}
-                          {recipe.prioritasAntiLimbah
-                            ? " · Prioritas Anti-Limbah"
-                            : ""}
-                        </p>
-                        <h3 className="mt-0.5 font-display text-2xl font-bold text-black">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-semibold text-muted">
+                            {recipe.kategori}
+                          </span>
+                          {recipe.prioritasAntiLimbah && (
+                            <span className="rounded-full bg-culinary-soft px-2 py-0.5 text-xs font-semibold text-culinary">
+                              Prioritas Anti-Limbah
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="mt-1 text-lg font-bold text-ink">
                           {recipe.nama}
                         </h3>
                       </div>
-                      <span className="rounded-full border border-black bg-white px-3 py-1 text-xs font-bold text-black tabular-nums">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${
+                          margin < 38
+                            ? "bg-danger-soft text-danger"
+                            : "bg-brand-soft text-brand"
+                        }`}
+                      >
                         Margin {margin}%
                       </span>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-white p-3 border border-hairline text-xs">
+                    <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-hairline bg-canvas p-3 text-xs">
                       <div>
                         <p className="text-muted">HPP / Porsi</p>
-                        <p className="mt-0.5 font-bold text-black tabular-nums">
+                        <p className="mt-0.5 font-mono font-bold text-ink tabular-nums">
                           {formatRupiah(recipe.hppPerPorsi)}
                         </p>
                       </div>
                       <div>
                         <p className="text-muted">Harga Jual</p>
-                        <p className="mt-0.5 font-bold text-primary-ink tabular-nums">
+                        <p className="mt-0.5 font-mono font-bold text-brand tabular-nums">
                           {formatRupiah(recipe.hargaJualSaatIni)}
                         </p>
                       </div>
                       <div>
                         <p className="text-muted">Target Porsi</p>
-                        <p className="mt-0.5 font-bold text-black tabular-nums">
+                        <p className="mt-0.5 font-mono font-bold text-ink tabular-nums">
                           {recipe.porsiTarget} porsi
                         </p>
                       </div>
                     </div>
 
                     {recipe.bahanKritisTerpakai.length > 0 && (
-                      <p className="mt-3 text-xs font-medium text-black">
+                      <p className="mt-3 text-xs text-muted">
                         Menyelamatkan:{" "}
-                        <span className="text-primary-ink font-semibold">
+                        <span className="font-semibold text-culinary">
                           {recipe.bahanKritisTerpakai.join(", ")}
                         </span>
                       </p>
@@ -1150,7 +1134,7 @@ export function DashboardPage() {
                       onClick={() =>
                         setExpandedRecipeId(isOpen ? "" : recipe.id)
                       }
-                      className="mt-3 inline-flex min-h-[44px] items-center text-sm font-semibold text-black underline underline-offset-4 hover:text-primary-ink"
+                      className="mt-3 text-xs font-semibold text-ai underline underline-offset-4 hover:text-teal-900"
                     >
                       {isOpen
                         ? "Sembunyikan rincian HPP"
@@ -1158,17 +1142,17 @@ export function DashboardPage() {
                     </button>
 
                     {isOpen && (
-                      <dl className="mt-3 divide-y divide-hairline rounded-2xl border border-hairline bg-white px-4 py-2 text-xs">
+                      <dl className="mt-3 divide-y divide-hairline rounded-lg border border-hairline bg-subtle px-3.5 py-1.5 text-xs">
                         {recipe.rincianHpp.map((row) => (
                           <div
                             key={row.bahan}
                             className="flex justify-between gap-2 py-2"
                           >
-                            <dt className="text-black">
+                            <dt className="text-ink">
                               {row.bahan}{" "}
                               <span className="text-muted">({row.takaran})</span>
                             </dt>
-                            <dd className="font-semibold text-black tabular-nums">
+                            <dd className="font-mono font-semibold text-ink tabular-nums">
                               {formatRupiah(row.biaya)}
                             </dd>
                           </div>
@@ -1192,29 +1176,29 @@ function GateStatusPill({
   status,
   timestamp,
 }: {
-  status: "menunggu" | "disetujui" | "ditolak";
+  status: GateStatus;
   timestamp?: string;
 }) {
   if (status === "disetujui") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-black bg-primary px-3.5 py-1.5 text-xs font-semibold text-black">
-        <CheckCircle size={15} weight="bold" aria-hidden="true" />
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-green-200 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">
+        <CheckCircle size={14} weight="fill" aria-hidden="true" />
         <span>Disetujui{timestamp ? ` · ${timestamp}` : ""}</span>
       </span>
     );
   }
   if (status === "ditolak") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-danger-ink bg-[#fdecec] px-3.5 py-1.5 text-xs font-semibold text-danger-ink">
-        <XCircle size={15} weight="bold" aria-hidden="true" />
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-danger-soft px-3 py-1 text-xs font-semibold text-danger">
+        <XCircle size={14} weight="fill" aria-hidden="true" />
         <span>Ditunda / Ditolak{timestamp ? ` · ${timestamp}` : ""}</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-warning-ink bg-[#fff4e5] px-3.5 py-1.5 text-xs font-semibold text-warning-ink">
-      <Clock size={15} weight="bold" aria-hidden="true" />
-      <span>Menunggu ACC Pemilik</span>
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-hitl-soft px-3 py-1 text-xs font-semibold text-hitl">
+      <Clock size={14} weight="bold" aria-hidden="true" />
+      <span>Menunggu Persetujuan Pemilik</span>
     </span>
   );
 }

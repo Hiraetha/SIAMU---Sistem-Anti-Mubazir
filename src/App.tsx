@@ -22,7 +22,7 @@ function RouteEffects() {
     } else if (pathname === "/menu-hari-ini") {
       document.title = "Menu Spesial Anti-Limbah Hari Ini | SIAMU";
     } else {
-      document.title = "SIAMU | Asisten AI Menu, HPP, dan Stok Warung Makan";
+      document.title = "SIAMU | Agen AI Menu, HPP, dan Stok Anti-Limbah Warung Makan";
     }
   }, [pathname]);
 

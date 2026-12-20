@@ -5,7 +5,6 @@ interface BrandLogoProps {
 export function BrandLogo({ inverted = false }: BrandLogoProps) {
   return (
     <span className="inline-flex items-center gap-2.5 select-none">
-      {/* Geometric monogram: 3-gate architectural bar in Spring Mint + Ink */}
       <svg
         width="32"
         height="32"
@@ -15,43 +14,40 @@ export function BrandLogo({ inverted = false }: BrandLogoProps) {
         className="shrink-0"
       >
         <rect
-          x="1"
-          y="1"
-          width="30"
-          height="30"
+          width="32"
+          height="32"
           rx="10"
-          fill={inverted ? "#00F0A0" : "#000000"}
-          stroke={inverted ? "#00F0A0" : "#000000"}
-          strokeWidth="2"
+          fill={inverted ? "#FFFFFF" : "#15803D"}
         />
         <rect
           x="7"
-          y="8"
+          y="9"
           width="18"
-          height="3.5"
-          rx="1.75"
-          fill={inverted ? "#000000" : "#00F0A0"}
+          height="3"
+          rx="1.5"
+          fill={inverted ? "#15803D" : "#FAFAF7"}
         />
         <rect
           x="7"
-          y="14.25"
-          width="13"
-          height="3.5"
-          rx="1.75"
-          fill={inverted ? "#000000" : "#FFFFFF"}
+          y="14.5"
+          width="12"
+          height="3"
+          rx="1.5"
+          fill={inverted ? "#15803D" : "#FAFAF7"}
         />
+        <circle cx="23.5" cy="16" r="2" fill="#EA580C" />
         <rect
           x="7"
-          y="20.5"
+          y="20"
           width="18"
-          height="3.5"
-          rx="1.75"
-          fill={inverted ? "#000000" : "#00F0A0"}
+          height="3"
+          rx="1.5"
+          fill={inverted ? "#15803D" : "#FAFAF7"}
         />
       </svg>
       <span
-        className={`font-display text-2xl font-bold tracking-tight leading-none ${
-          inverted ? "text-white" : "text-black"
+        className={`text-xl font-extrabold tracking-tight leading-none ${
+          inverted ? "text-white" : "text-ink"
         }`}
       >
         SIAMU

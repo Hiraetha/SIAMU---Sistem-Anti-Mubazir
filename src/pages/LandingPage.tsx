@@ -152,10 +152,10 @@ export function LandingPage() {
           style={{ animationDelay: "520ms" }}
         >
           <Link
-            to="/dashboard"
+            to="/login"
             className="group inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-[28px] bg-mint-ink px-7 py-4 font-body text-[16px] font-semibold leading-none text-mint-on-dark transition-[background-color,transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:bg-mint-ink-hover hover:shadow-[0_6px_18px_rgba(0,0,0,0.16)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-mint-ink motion-reduce:transform-none motion-reduce:transition-none sm:w-auto sm:px-10"
           >
-            <span>Masuk Demo Langsung (Tanpa Login)</span>
+            <span>Masuk Untuk Melanjutkan</span>
             <ArrowRight
               size={18}
               weight="bold"

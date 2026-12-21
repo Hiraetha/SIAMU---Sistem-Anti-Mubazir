@@ -300,10 +300,6 @@ export function DashboardPage() {
             </Link>
 
             <span className="inline-flex items-center gap-2 rounded-full border border-mint-outline bg-mint-card px-3 py-1 text-[12px] font-semibold text-mint-ink">
-              <span
-                className="h-2 w-2 shrink-0 rounded-full bg-spring-mint"
-                aria-hidden="true"
-              />
               <span>Demo Langsung · {WARUNG_PROFILE.nama}</span>
             </span>
 

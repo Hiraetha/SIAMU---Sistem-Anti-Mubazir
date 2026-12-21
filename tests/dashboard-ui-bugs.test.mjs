@@ -91,4 +91,9 @@ test("Column 01 pagination has clear breathing room below the 4th stock item car
     /\bpb-(?:1|1\.5|2)\b/,
     "Expected bottom padding (pb-1+) on stock list so the 4th card never touches the pagination divider"
   );
+  assert.match(
+    stockListMatch[1],
+    /\boverflow-y-auto\b/,
+    "Expected overflow-y-auto on stock list container so pagination bar is never pushed off-screen on shorter browser viewports"
+  );
 });

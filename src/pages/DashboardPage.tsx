@@ -396,7 +396,7 @@ export function DashboardPage() {
           {/* COLUMN 1 (3/12): Step 01 Stok & Anti-Limbah + Search + Pagination */}
           <section className="flex min-h-0 flex-col lg:col-span-3">
             <article
-              className="lp-reveal flex min-h-0 flex-1 flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-4 shadow-[var(--shadow-card-float)] xl:p-5"
+              className="lp-reveal flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-4 shadow-[var(--shadow-card-float)] xl:p-5"
               style={{ animationDelay: "70ms" }}
             >
               <header className="flex shrink-0 flex-col gap-2 border-b border-mint-outline pb-3">
@@ -497,7 +497,7 @@ export function DashboardPage() {
               ) : (
                 <div
                   key={`${stockMode}-${currentPage}-${stockSearch}`}
-                  className="dash-fade flex min-h-0 flex-1 flex-col gap-2.5 pb-2"
+                  className="dash-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-1.5 pr-1"
                 >
                   {paginatedStock.map((item) => {
                     const tag = getStockTag(item);
@@ -505,14 +505,14 @@ export function DashboardPage() {
                     return (
                       <div
                         key={item.id}
-                        className={`flex flex-1 flex-col justify-between gap-2 rounded-[22px] border border-mint-outline bg-mint-subtle px-4 py-3.5 ${
+                        className={`flex flex-1 flex-col justify-between gap-1.5 rounded-[20px] border border-mint-outline bg-mint-subtle px-3.5 py-2.5 xl:px-4 xl:py-3 ${
                           isNewlyScanned
                             ? "dash-scan-flash border-mint-ink"
                             : ""
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <span className="font-display text-[16px] font-bold leading-snug text-mint-ink">
+                          <span className="font-display text-[15px] font-bold leading-snug text-mint-ink xl:text-[16px]">
                             {item.nama}
                           </span>
                           <span className="shrink-0 rounded-full border border-mint-outline bg-mint-card px-2.5 py-0.5 text-[12px] font-bold tabular-nums text-mint-ink">
@@ -520,11 +520,11 @@ export function DashboardPage() {
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[13px] font-medium tabular-nums text-mint-muted">
+                          <span className="text-[12px] font-medium tabular-nums text-mint-muted xl:text-[13px]">
                             {formatRupiah(item.hargaPerSatuan)}/{item.satuan}
                           </span>
                           <span
-                            className={`inline-flex shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                            className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                               tag.highlighted
                                 ? "bg-spring-mint text-mint-ink"
                                 : "border border-mint-outline bg-mint-card text-mint-muted"

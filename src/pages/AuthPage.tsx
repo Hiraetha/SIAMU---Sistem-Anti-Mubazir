@@ -10,6 +10,10 @@ import {
   ShieldCheck,
   WarningCircle,
 } from "@phosphor-icons/react";
+import {
+  PandaGrippingPaws,
+  PandaPeekHead,
+} from "../components/PandaCardMascot";
 
 type AuthMode = "login" | "register";
 
@@ -297,10 +301,12 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
           {/* Right Auth Card (6/12) */}
           <section
             aria-label="Formulir Masuk dan Daftar"
-            className="lp-reveal flex justify-center lg:col-span-6 lg:justify-end"
+            className="lp-reveal mt-14 flex justify-center sm:mt-16 lg:col-span-6 lg:mt-12 lg:justify-end"
             style={{ animationDelay: "140ms" }}
           >
-            <div className="flex w-full max-w-[460px] flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-6 shadow-[var(--shadow-card-float)] sm:p-8">
+            <div className="group relative w-full max-w-[460px]">
+              <PandaPeekHead delayMs={260} />
+              <div className="relative z-10 flex w-full flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-6 shadow-[var(--shadow-card-float)] sm:p-8">
               <header className="flex flex-col items-center gap-1 text-center">
                 <h2 className="font-display text-[26px] font-bold leading-tight tracking-[-0.015em] text-mint-ink">
                   {isLogin ? "Masuk ke Dapur SIAMU" : "Daftar Akun SIAMU"}
@@ -633,6 +639,8 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
                   Coba Demo Langsung (Tanpa Login)
                 </Link>
               </div>
+              </div>
+              <PandaGrippingPaws delayMs={290} />
             </div>
           </section>
         </main>

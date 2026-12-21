@@ -50,8 +50,8 @@
   --color-danger: #dc2626;
   --color-danger-soft: #fef2f2;
 
-  --font-sans: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @layer base {
@@ -126,8 +126,23 @@
   }
 }
 
+@keyframes lp-panda-peek {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .lp-reveal {
   animation: lp-reveal-up 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lp-panda-peek {
+  animation: lp-panda-peek 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .lp-logo {
@@ -195,6 +210,7 @@ input[type="range"].mint-slider {
 
 @media (prefers-reduced-motion: reduce) {
   .lp-reveal,
+  .lp-panda-peek,
   .lp-logo,
   .lp-arrow-x,
   .lp-arrow-y,

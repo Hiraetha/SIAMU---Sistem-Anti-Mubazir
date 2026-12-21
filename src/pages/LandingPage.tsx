@@ -6,6 +6,10 @@ import {
   Receipt,
   ShieldCheck,
 } from "@phosphor-icons/react";
+import {
+  PandaGrippingPaws,
+  PandaPeekHead,
+} from "../components/PandaCardMascot";
 
 const SUBHEADLINE =
   "Agen AI Menu, HPP, dan Stok Anti-Limbah untuk Warung Makan dengan Kendali Penuh Pemilik.";
@@ -42,13 +46,13 @@ export function LandingPage() {
         <header className="flex flex-col items-center gap-4 text-center">
           <div className="inline-flex items-center justify-center gap-3.5 sm:gap-4">
             <img
-              src="/siamu-logo.jpg"
+              src="/icons/logo-256.png"
               alt="Logo SIAMU"
               width={56}
               height={56}
               fetchPriority="high"
               decoding="async"
-              className="lp-logo h-12 w-12 shrink-0 rounded-[14px] object-cover shadow-[0_2px_10px_rgba(0,0,0,0.06)] sm:h-14 sm:w-14"
+              className="lp-logo h-12 w-12 shrink-0 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.08)] sm:h-14 sm:w-14"
             />
             <h1
               className="lp-reveal font-display text-[clamp(2.5rem,5vw,4rem)] font-bold leading-[1.08] tracking-[-0.02em] text-mint-ink"
@@ -67,7 +71,7 @@ export function LandingPage() {
         </header>
 
         {/* Elemen 2: Ringkasan 3 Langkah Visual (1 -> 2 -> 3) */}
-        <section aria-label="Alur kerja SIAMU" className="w-full">
+        <section aria-label="Alur kerja SIAMU" className="w-full pt-2 md:pt-8">
           <ol className="grid grid-cols-1 gap-7 md:grid-cols-3 md:gap-8 lg:gap-10">
             {STEPS.map((step, idx) => {
               const Icon = step.icon;
@@ -76,9 +80,15 @@ export function LandingPage() {
               const arrowDelayMs = cardDelayMs + 75;
 
               return (
-                <li key={step.num} className="relative min-w-0">
+                <li
+                  key={step.num}
+                  className={`relative min-w-0 ${
+                    isLast ? "group mt-16 md:mt-0" : ""
+                  }`}
+                >
+                  {isLast && <PandaPeekHead delayMs={cardDelayMs + 90} />}
                   <article
-                    className="lp-reveal flex h-full flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:p-6"
+                    className="lp-reveal relative z-10 flex h-full flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:p-6"
                     style={{ animationDelay: `${cardDelayMs}ms` }}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -102,6 +112,7 @@ export function LandingPage() {
                       </p>
                     </div>
                   </article>
+                  {isLast && <PandaGrippingPaws delayMs={cardDelayMs + 110} />}
 
                   {!isLast && (
                     <>

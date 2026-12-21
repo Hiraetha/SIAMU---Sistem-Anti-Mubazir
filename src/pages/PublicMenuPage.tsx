@@ -4,18 +4,21 @@ import {
   ArrowLeft,
   Check,
   CheckCircle,
+  Clock,
   Copy,
+  ForkKnife,
+  Leaf,
   MapPin,
   SlidersHorizontal,
+  SquaresFour,
   WhatsappLogo,
 } from "@phosphor-icons/react";
 import { useWarung } from "../context/WarungContext";
 import { WARUNG_PROFILE, formatRupiah } from "../data/warungSeed";
-import { BrandLogo } from "../components/BrandLogo";
-import { Footer } from "../components/Footer";
 
 export function PublicMenuPage() {
   const { recipes, publishGate } = useWarung();
+  const [activeCategory, setActiveCategory] = useState<string>("all");
   const [copied, setCopied] = useState(false);
 
   const publishedRecipes = useMemo(
@@ -23,14 +26,24 @@ export function PublicMenuPage() {
     [recipes, publishGate.selectedRecipeIds]
   );
 
+  const categories = useMemo(() => {
+    const seen = new Set<string>();
+    publishedRecipes.forEach((r) => seen.add(r.kategori));
+    return Array.from(seen);
+  }, [publishedRecipes]);
+
+  const filteredRecipes = useMemo(() => {
+    if (activeCategory === "all") return publishedRecipes;
+    return publishedRecipes.filter((r) => r.kategori === activeCategory);
+  }, [publishedRecipes, activeCategory]);
+
   const whatsappText = useMemo(() => {
-    const header = `${publishGate.judulPromo || "Menu Spesial Anti-Limbah Hari Ini"} - ${WARUNG_PROFILE.nama}`;
+    const title = publishGate.judulPromo || "Menu Spesial Anti-Limbah Hari Ini";
     const lines = publishedRecipes.map(
-      (r, index) =>
-        `${index + 1}. ${r.nama} (${formatRupiah(r.hargaJualSaatIni)}) - ${r.deskripsiPublik}`
+      (r, idx) =>
+        `${idx + 1}. ${r.nama} : ${formatRupiah(r.hargaJualSaatIni)} (${r.porsiTarget} porsi)`
     );
-    const footer = `\nLokasi: ${WARUNG_PROFILE.alamat}\nBuka: ${WARUNG_PROFILE.jamBuka}\nDisusun harian lewat SIAMU tanpa limbah bahan segar.`;
-    return `${header}\n\n${lines.join("\n")}\n${footer}`;
+    return `${title}\n${WARUNG_PROFILE.nama}\n\n${lines.join("\n")}\n\nAlamat: ${WARUNG_PROFILE.alamat}\nBuka: ${WARUNG_PROFILE.jamBuka}`;
   }, [publishGate.judulPromo, publishedRecipes]);
 
   const waShareUrl = useMemo(
@@ -40,7 +53,11 @@ export function PublicMenuPage() {
 
   const handleCopyWhatsApp = async () => {
     try {
-      await navigator.clipboard.writeText(whatsappText);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(whatsappText);
+      } else {
+        throw new Error("Clipboard API unavailable");
+      }
     } catch {
       const textarea = document.createElement("textarea");
       textarea.value = whatsappText;
@@ -53,214 +70,327 @@ export function PublicMenuPage() {
       document.body.removeChild(textarea);
     }
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 2400);
+    window.setTimeout(() => setCopied(false), 2200);
   };
 
   return (
-    <div className="min-h-[100dvh] bg-canvas text-ink flex flex-col">
-      {/* Public Header Band (Pandan Green) */}
-      <header className="bg-brand text-white">
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link to="/" aria-label="Kembali ke Beranda SIAMU">
-              <BrandLogo inverted />
+    <div className="min-h-[100dvh] bg-mint-canvas text-mint-ink font-body antialiased selection:bg-spring-mint selection:text-mint-ink">
+      <div className="mx-auto flex min-h-[100dvh] max-w-[1280px] flex-col gap-6 px-4 py-5 sm:px-6 lg:py-6">
+        {/* 1. Top Contextual Header */}
+        <header className="lp-reveal flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              to="/"
+              className="inline-flex min-h-[44px] items-center gap-2.5 rounded-[28px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint-ink"
+            >
+              <img
+                src="/siamu-logo.jpg"
+                alt="Logo SIAMU"
+                width={40}
+                height={40}
+                fetchPriority="high"
+                decoding="async"
+                className="h-10 w-10 shrink-0 rounded-[12px] object-cover shadow-[0_2px_8px_rgba(0,0,0,0.06)]"
+              />
+              <span className="font-display text-[22px] font-bold leading-none tracking-[-0.02em] text-mint-ink">
+                SIAMU
+              </span>
+            </Link>
+
+            <span className="inline-flex items-center gap-2 rounded-full border border-mint-outline bg-mint-card px-3.5 py-1.5 text-[13px] font-semibold text-mint-ink">
+              <span
+                className="h-2 w-2 shrink-0 rounded-full bg-spring-mint"
+                aria-hidden="true"
+              />
+              <span>Menu Publik · {WARUNG_PROFILE.nama}</span>
+            </span>
+          </div>
+
+          <nav
+            aria-label="Navigasi Utama"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <Link
+              to="/"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-4 py-2 text-[14px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle active:scale-[0.985] motion-reduce:transform-none"
+            >
+              <ArrowLeft size={16} weight="bold" aria-hidden="true" />
+              <span>Beranda</span>
             </Link>
             <Link
-              to="/dashboard?tab=gerbang"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20 transition-colors"
+              to="/dashboard"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-4 py-2 text-[14px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle active:scale-[0.985] motion-reduce:transform-none"
             >
-              <ArrowLeft size={14} weight="bold" aria-hidden="true" />
+              <SquaresFour size={16} weight="bold" aria-hidden="true" />
               <span>Buka Dashboard Demo</span>
             </Link>
-          </div>
+          </nav>
+        </header>
 
-          <div className="mt-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        {/* 2. Compact Warung Hero Header Card */}
+        <section
+          aria-label="Informasi Warung dan Filter Menu"
+          className="lp-reveal flex flex-col gap-5 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] sm:p-6 lg:flex-row lg:items-center lg:justify-between lg:p-7"
+          style={{ animationDelay: "70ms" }}
+        >
+          <div className="flex flex-col gap-2.5">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
-                <CheckCircle size={14} weight="fill" aria-hidden="true" />
-                <span>
-                  {publishGate.status === "disetujui"
-                    ? `Disetujui Pemilik · ${publishGate.waktuPublikasi ?? "Hari ini"}`
-                    : "Draf Belum Dipublikasikan"}
+              {publishGate.status === "disetujui" ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-spring-mint px-3 py-1 text-[13px] font-bold text-mint-ink">
+                  <CheckCircle size={15} weight="bold" aria-hidden="true" />
+                  <span>
+                    Disetujui Pemilik · {publishGate.waktuPublikasi ?? "07:15 WIB"}
+                  </span>
                 </span>
-              </span>
-              <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
-                {publishGate.judulPromo || "Menu Spesial Anti-Limbah Hari Ini"}
-              </h1>
-              <p className="mt-1.5 text-sm font-semibold text-white/95">
-                {WARUNG_PROFILE.nama}
-              </p>
-              <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-white/80">
-                <MapPin size={14} weight="bold" aria-hidden="true" />
-                <span>
-                  {WARUNG_PROFILE.alamat} · {WARUNG_PROFILE.jamBuka}
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-mint-outline bg-mint-subtle px-3 py-1 text-[13px] font-bold text-mint-muted">
+                  <Clock size={15} weight="bold" aria-hidden="true" />
+                  <span>Draf Belum Dipublikasikan</span>
                 </span>
-              </p>
+              )}
             </div>
 
-            <div className="flex flex-wrap gap-2.5">
+            <h1 className="font-display text-[clamp(1.75rem,3.2vw,2.25rem)] font-bold leading-[1.15] tracking-[-0.015em] text-mint-ink">
+              {publishGate.judulPromo || "Menu Spesial Anti-Limbah Hari Ini"}
+            </h1>
+
+            <p className="inline-flex flex-wrap items-center gap-1.5 text-[14px] font-medium text-mint-muted">
+              <MapPin
+                size={17}
+                weight="bold"
+                aria-hidden="true"
+                className="shrink-0 text-mint-ink"
+              />
+              <span>
+                {WARUNG_PROFILE.nama} · {WARUNG_PROFILE.alamat} · Buka{" "}
+                {WARUNG_PROFILE.jamBuka}
+              </span>
+            </p>
+          </div>
+
+          {/* Quick Category Filter Pills */}
+          {publishedRecipes.length > 0 && (
+            <div
+              role="tablist"
+              aria-label="Filter Kategori Menu"
+              className="flex shrink-0 flex-wrap items-center gap-1 self-start rounded-full border border-mint-outline bg-mint-subtle p-1.5 lg:self-center"
+            >
               <button
                 type="button"
-                disabled={publishedRecipes.length === 0}
-                onClick={handleCopyWhatsApp}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-white px-4 text-sm font-bold text-brand hover:bg-brand-soft disabled:opacity-50 transition-colors"
+                role="tab"
+                aria-selected={activeCategory === "all"}
+                onClick={() => setActiveCategory("all")}
+                className={`min-h-[42px] rounded-full px-4 py-1.5 text-[14px] font-semibold transition-colors duration-150 ${
+                  activeCategory === "all"
+                    ? "bg-mint-ink text-mint-on-dark"
+                    : "text-mint-muted hover:text-mint-ink"
+                }`}
               >
-                {copied ? (
-                  <>
-                    <Check size={17} weight="bold" aria-hidden="true" />
-                    <span>Tersalin!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy size={17} weight="bold" aria-hidden="true" />
-                    <span>Salin Teks WA</span>
-                  </>
-                )}
+                Semua ({publishedRecipes.length})
               </button>
-
-              <a
-                href={waShareUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-culinary px-4 text-sm font-bold text-white hover:bg-orange-700 transition-colors"
-              >
-                <WhatsappLogo size={18} weight="bold" aria-hidden="true" />
-                <span>Bagikan ke WhatsApp</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <main
-        id="konten-utama"
-        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8"
-      >
-        {publishedRecipes.length === 0 ? (
-          <div className="rounded-xl border border-hairline bg-surface p-10 text-center">
-            <h2 className="text-xl font-bold text-ink">
-              Belum ada menu yang dipilih untuk publikasi hari ini
-            </h2>
-            <p className="mt-1.5 text-sm text-muted">
-              Pilih menu di Gerbang 3 Dashboard SIAMU untuk menayangkannya di
-              halaman publik ini.
-            </p>
-            <Link
-              to="/dashboard?tab=gerbang"
-              className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover"
-            >
-              <SlidersHorizontal size={16} weight="bold" aria-hidden="true" />
-              <span>Atur di Gerbang 3 Dashboard</span>
-            </Link>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Daftar Menu */}
-            <section
-              aria-labelledby="daftar-menu-heading"
-              className="lg:col-span-8"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <h2
-                  id="daftar-menu-heading"
-                  className="text-xl font-bold text-ink"
-                >
-                  Hidangan Siap Saji ({publishedRecipes.length} Menu)
-                </h2>
-                <Link
-                  to="/dashboard?tab=gerbang"
-                  className="text-xs font-semibold text-brand underline underline-offset-4"
-                >
-                  Ubah di Gerbang 3
-                </Link>
-              </div>
-
-              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {publishedRecipes.map((recipe) => (
-                  <article
-                    key={recipe.id}
-                    className="flex flex-col justify-between rounded-xl border border-hairline bg-surface p-5 shadow-xs"
+              {categories.map((cat) => {
+                const active = activeCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setActiveCategory(cat)}
+                    className={`min-h-[42px] rounded-full px-4 py-1.5 text-[14px] font-semibold transition-colors duration-150 ${
+                      active
+                        ? "bg-mint-ink text-mint-on-dark"
+                        : "text-mint-muted hover:text-mint-ink"
+                    }`}
                   >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex flex-wrap gap-1.5">
-                          <span className="rounded-full bg-subtle px-2.5 py-0.5 text-xs font-semibold text-muted">
-                            {recipe.kategori}
-                          </span>
-                          {recipe.prioritasAntiLimbah && (
-                            <span className="rounded-full bg-culinary-soft px-2.5 py-0.5 text-xs font-semibold text-culinary">
-                              Anti-Limbah · Bahan Segar
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* 3. Main 2-Column Content Grid */}
+        <main id="konten-utama" className="flex-1">
+          {publishedRecipes.length === 0 ? (
+            <div className="lp-reveal flex flex-col items-center justify-center gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-10 text-center shadow-[var(--shadow-card-float)]">
+              <h2 className="font-display text-[22px] font-bold text-mint-ink">
+                Belum ada menu yang dipilih untuk publikasi hari ini
+              </h2>
+              <p className="max-w-[46ch] text-[14px] font-medium text-mint-muted">
+                Pilih menu dan setujui publikasi di Gerbang 3 Dashboard SIAMU
+                untuk menayangkannya di halaman publik ini.
+              </p>
+              <Link
+                to="/dashboard"
+                className="mt-2 inline-flex min-h-[48px] items-center gap-2 rounded-[28px] bg-mint-ink px-6 py-3 text-[14px] font-semibold text-mint-on-dark transition-colors hover:bg-mint-ink-hover"
+              >
+                <SlidersHorizontal size={17} weight="bold" aria-hidden="true" />
+                <span>Atur di Dashboard Demo</span>
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+              {/* LEFT COLUMN (8/12): Hidangan Siap Saji */}
+              <section
+                aria-labelledby="heading-menu-list"
+                className="lp-reveal flex flex-col gap-4 lg:col-span-8"
+                style={{ animationDelay: "140ms" }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2
+                    id="heading-menu-list"
+                    className="font-display text-[20px] font-bold text-mint-ink"
+                  >
+                    Hidangan Siap Saji ({filteredRecipes.length} Menu)
+                  </h2>
+                  <span className="text-[14px] font-medium text-mint-muted">
+                    Harga final per porsi
+                  </span>
+                </div>
+
+                <div
+                  key={activeCategory}
+                  className="dash-fade grid grid-cols-1 gap-4 md:grid-cols-2"
+                >
+                  {filteredRecipes.map((recipe) => {
+                    const isVegetable = recipe.kategori === "Sayur";
+                    return (
+                      <article
+                        key={recipe.id}
+                        className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-full bg-mint-subtle px-2.5 py-1 text-[12px] font-semibold text-mint-ink">
+                              {recipe.kategori}
                             </span>
+                            {recipe.prioritasAntiLimbah && (
+                              <span className="rounded-full bg-spring-mint px-2.5 py-1 text-[12px] font-bold text-mint-ink">
+                                Anti-Limbah · Bahan Segar
+                              </span>
+                            )}
+                          </div>
+                          <span className="shrink-0 font-display text-[20px] font-bold tabular-nums text-mint-ink">
+                            {formatRupiah(recipe.hargaJualSaatIni)}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-1 flex-col gap-1.5">
+                          <h3 className="font-display text-[18px] font-bold leading-snug text-mint-ink">
+                            {recipe.nama}
+                          </h3>
+                          <p className="text-[14px] leading-relaxed text-mint-muted">
+                            {recipe.deskripsiPublik}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center justify-between border-t border-mint-outline pt-3 text-[13px] text-mint-muted">
+                          <span>
+                            Tersedia{" "}
+                            <strong className="font-semibold tabular-nums text-mint-ink">
+                              {recipe.porsiTarget} porsi
+                            </strong>{" "}
+                            hari ini
+                          </span>
+                          {isVegetable ? (
+                            <Leaf
+                              size={16}
+                              weight="bold"
+                              aria-hidden="true"
+                              className="text-mint-ink"
+                            />
+                          ) : (
+                            <ForkKnife
+                              size={16}
+                              weight="bold"
+                              aria-hidden="true"
+                              className="text-mint-ink"
+                            />
                           )}
                         </div>
-                        <span className="font-mono text-lg font-bold text-brand tabular-nums whitespace-nowrap">
-                          {formatRupiah(recipe.hargaJualSaatIni)}
-                        </span>
-                      </div>
-
-                      <h3 className="mt-2.5 text-lg font-bold text-ink">
-                        {recipe.nama}
-                      </h3>
-                      <p className="mt-1 text-sm leading-relaxed text-muted">
-                        {recipe.deskripsiPublik}
-                      </p>
-                    </div>
-
-                    <p className="mt-4 border-t border-hairline pt-2.5 text-xs text-muted">
-                      Tersedia <strong className="text-ink">{recipe.porsiTarget} porsi</strong>{" "}
-                      hari ini
-                    </p>
-                  </article>
-                ))}
-              </div>
-            </section>
-
-            {/* Preview Teks Siaran WhatsApp */}
-            <aside
-              aria-labelledby="pratinjau-wa-heading"
-              className="lg:col-span-4"
-            >
-              <div className="sticky top-6 rounded-xl border border-hairline bg-surface p-5 shadow-xs">
-                <h2
-                  id="pratinjau-wa-heading"
-                  className="text-base font-bold text-ink"
-                >
-                  Siap Kirim ke WhatsApp &amp; Story
-                </h2>
-                <p className="mt-1 text-xs text-muted">
-                  Teks otomatis mengikuti menu &amp; harga final yang disetujui
-                  pemilik.
-                </p>
-
-                <pre className="mt-3 whitespace-pre-wrap rounded-lg border border-hairline bg-subtle p-3.5 font-sans text-xs leading-relaxed text-ink">
-                  {whatsappText}
-                </pre>
-
-                <div className="mt-4 flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={handleCopyWhatsApp}
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
-                  >
-                    {copied ? "Tersalin ke Clipboard!" : "Salin Teks Siaran WA"}
-                  </button>
-                  <a
-                    href={waShareUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg border border-hairline bg-surface px-4 text-xs font-semibold text-ink hover:bg-subtle transition-colors"
-                  >
-                    <WhatsappLogo size={16} weight="bold" aria-hidden="true" />
-                    <span>Buka WhatsApp (wa.me)</span>
-                  </a>
+                      </article>
+                    );
+                  })}
                 </div>
-              </div>
-            </aside>
-          </div>
-        )}
-      </main>
+              </section>
 
-      <Footer />
+              {/* RIGHT COLUMN (4/12): Sticky WhatsApp & Story Broadcast Panel */}
+              <aside
+                aria-labelledby="pratinjau-wa-heading"
+                className="lp-reveal lg:sticky lg:top-6 lg:col-span-4"
+                style={{ animationDelay: "210ms" }}
+              >
+                <article className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] sm:p-6">
+                  <header className="flex flex-col gap-1">
+                    <h2
+                      id="pratinjau-wa-heading"
+                      className="font-display text-[20px] font-bold text-mint-ink"
+                    >
+                      Siap Kirim ke WhatsApp &amp; Story
+                    </h2>
+                    <p className="text-[13px] font-medium text-mint-muted">
+                      Teks otomatis mengikuti menu &amp; harga final yang
+                      disetujui pemilik.
+                    </p>
+                  </header>
+
+                  <pre className="whitespace-pre-line rounded-[18px] border border-mint-outline bg-mint-subtle p-4 font-body text-[13px] leading-relaxed text-mint-ink">
+                    {whatsappText}
+                  </pre>
+
+                  <div className="flex flex-col gap-2.5">
+                    <a
+                      href={waShareUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[28px] bg-mint-ink px-5 py-3 text-[14px] font-semibold text-mint-on-dark transition-[background-color,transform] duration-150 hover:-translate-y-0.5 hover:bg-mint-ink-hover active:translate-y-0 active:scale-[0.985] motion-reduce:transform-none motion-reduce:transition-none"
+                    >
+                      <WhatsappLogo
+                        size={18}
+                        weight="bold"
+                        aria-hidden="true"
+                      />
+                      <span>Bagikan ke WhatsApp</span>
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={handleCopyWhatsApp}
+                      aria-live="polite"
+                      className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[36px] border border-mint-ink bg-spring-mint px-5 py-3 text-[14px] font-semibold text-mint-ink transition-[background-color,transform] duration-150 hover:-translate-y-0.5 hover:bg-spring-mint-hover active:translate-y-0 active:scale-[0.985] motion-reduce:transform-none motion-reduce:transition-none"
+                    >
+                      {copied ? (
+                        <>
+                          <Check
+                            size={18}
+                            weight="bold"
+                            aria-hidden="true"
+                            className="dash-pop"
+                          />
+                          <span>Teks Siaran Disalin!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={18} weight="bold" aria-hidden="true" />
+                          <span>Salin Teks Siaran WA</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </article>
+              </aside>
+            </div>
+          )}
+        </main>
+
+        {/* 4. Minimal Footer */}
+        <footer className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] font-medium text-mint-muted">
+          <span>SIAMU · Menu Publik Harian Anti-Limbah</span>
+          <span>Disusun harian dari stok segar {WARUNG_PROFILE.nama}</span>
+        </footer>
+      </div>
     </div>
   );
 }

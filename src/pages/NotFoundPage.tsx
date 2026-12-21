@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import { ArrowCircleLeft } from "@phosphor-icons/react";
-import { Panda404Illustration } from "../components/Panda404Illustration";
 
 export function NotFoundPage() {
   return (
@@ -65,7 +64,15 @@ export function NotFoundPage() {
           </div>
 
           <div className="lp-logo pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <Panda404Illustration />
+            <img
+              src="/images/panda-404.png"
+              alt="Maskot panda SIAMU menggaruk kepala sambil memegang peta dengan ekspresi bingung"
+              width={706}
+              height={720}
+              fetchPriority="high"
+              decoding="async"
+              className="relative z-10 h-[clamp(210px,38vw,350px)] w-auto max-w-[82vw] object-contain drop-shadow-[0_12px_24px_rgba(0,45,26,0.12)]"
+            />
           </div>
         </div>
 

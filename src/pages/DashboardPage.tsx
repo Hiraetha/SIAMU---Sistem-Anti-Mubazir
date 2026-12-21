@@ -497,7 +497,7 @@ export function DashboardPage() {
               ) : (
                 <div
                   key={`${stockMode}-${currentPage}-${stockSearch}`}
-                  className="dash-fade flex min-h-0 flex-1 flex-col gap-2.5"
+                  className="dash-fade flex min-h-0 flex-1 flex-col gap-2.5 pb-2"
                 >
                   {paginatedStock.map((item) => {
                     const tag = getStockTag(item);
@@ -540,7 +540,7 @@ export function DashboardPage() {
               )}
 
               {/* Compact Pagination Bar (‹ 1 / N ›) */}
-              <div className="mt-auto flex shrink-0 items-center justify-between gap-2 border-t border-mint-outline pt-2.5">
+              <div className="mt-2 flex shrink-0 items-center justify-between gap-2 border-t border-mint-outline pt-3">
                 <button
                   type="button"
                   aria-label="Halaman stok sebelumnya"
@@ -736,47 +736,36 @@ export function DashboardPage() {
               </div>
 
               {/* Compact 3-Column Breakdown Table */}
-              <div className="min-h-0 flex-1 overflow-auto">
+              <div className="min-h-0 flex-1 overflow-y-auto pr-3.5">
                 <table className="w-full border-collapse text-left">
-                  <thead className="sticky top-0 bg-mint-card">
+                  <thead className="sticky top-0 z-10 bg-mint-card">
                     <tr className="border-b border-mint-outline text-[11px] font-bold uppercase tracking-wide text-mint-muted">
-                      <th className="py-1.5 pr-2">Bahan</th>
-                      <th className="px-2 py-1.5 text-right">Takaran</th>
-                      <th className="py-1.5 pl-2 text-right">
+                      <th className="bg-mint-card py-2 pr-2">Bahan</th>
+                      <th className="bg-mint-card px-2 py-2 text-right">
+                        Takaran
+                      </th>
+                      <th className="bg-mint-card py-2 pl-2 text-right">
                         Subtotal ({portions}x)
                       </th>
                     </tr>
                   </thead>
                   <tbody
                     key={activeRecipe.id}
-                    className="dash-fade divide-y divide-mint-outline"
+                    className="divide-y divide-mint-outline"
                   >
                     {activeRecipe.rincianHpp.map((row) => (
                       <tr key={row.bahan}>
-                        <td className="py-2 pr-2 text-[13px] font-medium text-mint-ink">
+                        <td className="py-2.5 pr-2 text-[13px] font-medium text-mint-ink">
                           {row.bahan}
                         </td>
-                        <td className="px-2 py-2 text-right text-[12px] tabular-nums text-mint-muted">
+                        <td className="px-2 py-2.5 text-right text-[12px] tabular-nums text-mint-muted">
                           {row.takaran}
                         </td>
-                        <td className="py-2 pl-2 text-right text-[13px] font-semibold tabular-nums text-mint-ink">
+                        <td className="py-2.5 pl-2 text-right text-[13px] font-semibold tabular-nums text-mint-ink">
                           {formatRupiah(row.biaya * portions)}
                         </td>
                       </tr>
                     ))}
-                    <tr>
-                      <td className="py-2 pr-2 text-[13px] font-medium text-mint-ink">
-                        Gas, Minyak &amp; Kemasan
-                      </td>
-                      <td className="px-2 py-2 text-right text-[12px] tabular-nums text-mint-muted">
-                        1 porsi
-                      </td>
-                      <td className="py-2 pl-2 text-right text-[13px] font-semibold tabular-nums text-mint-ink">
-                        {formatRupiah(
-                          activeRecipe.biayaOperasionalPerPorsi * portions
-                        )}
-                      </td>
-                    </tr>
                   </tbody>
                 </table>
               </div>

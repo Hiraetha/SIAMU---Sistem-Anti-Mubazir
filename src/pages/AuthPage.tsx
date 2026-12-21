@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
+  CaretDoubleUp,
+  CaretDown,
   CheckCircle,
   CircleNotch,
   Eye,
@@ -64,6 +66,10 @@ const VALUE_PILLARS = [
 export function AuthPage({ initialMode = "login" }: AuthPageProps) {
   const navigate = useNavigate();
   const [mode, setMode] = useState<AuthMode>(initialMode);
+  // Mobile-only 2-stage transition: "intro" (Bagian 1 sampai card 03) -> "form" (Bagian 2 form + panda naik ease-in-out)
+  const [mobileStage, setMobileStage] = useState<"intro" | "form">("intro");
+  const touchStartYRef = useRef<number | null>(null);
+  const wheelLockRef = useRef<number>(0);
 
   // Login fields (POST /auth/login: { email, password })
   const [loginEmail, setLoginEmail] = useState("");
@@ -216,9 +222,73 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
 
   const isLogin = mode === "login";
 
+  const goToMobileStage = (nextStage: "intro" | "form") => {
+    setMobileStage(nextStage);
+    window.scrollTo({ top: 0, behavior: "auto" });
+  };
+
+  useEffect(() => {
+    const isMobileViewport = () => window.innerWidth < 1024;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (!isMobileViewport() || e.touches.length !== 1) return;
+      touchStartYRef.current = e.touches[0].clientY;
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (!isMobileViewport() || touchStartYRef.current === null) return;
+      const endY = e.changedTouches[0]?.clientY;
+      const startY = touchStartYRef.current;
+      touchStartYRef.current = null;
+      if (typeof endY !== "number") return;
+
+      const deltaY = startY - endY; // positive = swipe up (scroll down)
+      const atBottom =
+        window.innerHeight + window.scrollY >=
+        document.documentElement.scrollHeight - 36;
+
+      if (mobileStage === "intro" && deltaY > 36 && atBottom) {
+        goToMobileStage("form");
+      } else if (mobileStage === "form" && deltaY < -44 && window.scrollY <= 4) {
+        goToMobileStage("intro");
+      }
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      if (!isMobileViewport()) return;
+      const now = Date.now();
+      if (now - wheelLockRef.current < 450) return;
+
+      const atBottom =
+        window.innerHeight + window.scrollY >=
+        document.documentElement.scrollHeight - 36;
+
+      if (mobileStage === "intro" && e.deltaY > 18 && atBottom) {
+        wheelLockRef.current = now;
+        goToMobileStage("form");
+      } else if (
+        mobileStage === "form" &&
+        e.deltaY < -24 &&
+        window.scrollY <= 4
+      ) {
+        wheelLockRef.current = now;
+        goToMobileStage("intro");
+      }
+    };
+
+    window.addEventListener("touchstart", handleTouchStart, { passive: true });
+    window.addEventListener("touchend", handleTouchEnd, { passive: true });
+    window.addEventListener("wheel", handleWheel, { passive: true });
+    return () => {
+      window.removeEventListener("touchstart", handleTouchStart);
+      window.removeEventListener("touchend", handleTouchEnd);
+      window.removeEventListener("wheel", handleWheel);
+    };
+  }, [mobileStage]);
+
   return (
-    <div className="min-h-[100dvh] bg-mint-canvas text-mint-ink font-body antialiased selection:bg-spring-mint selection:text-mint-ink">
-      <div className="mx-auto flex min-h-[100dvh] max-w-[1160px] flex-col justify-between gap-6 px-4 py-5 sm:px-6 lg:py-6">
+    <div className="min-h-[100dvh] overflow-x-clip bg-mint-canvas text-mint-ink font-body antialiased selection:bg-spring-mint selection:text-mint-ink">
+      <div className="mx-auto flex min-h-[100dvh] max-w-[1160px] flex-col justify-between gap-5 px-4 py-5 sm:px-6 lg:gap-6 lg:py-6">
         {/* 1. Minimal Top Bar */}
         <header className="lp-reveal flex w-full items-center justify-between gap-4">
           <Link
@@ -226,13 +296,13 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
             className="inline-flex min-h-[44px] items-center gap-2.5 rounded-[28px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint-ink"
           >
             <img
-              src="/siamu-logo.jpg"
+              src="/icons/logo-256.png"
               alt="Logo SIAMU"
               width={40}
               height={40}
               fetchPriority="high"
               decoding="async"
-              className="h-10 w-10 shrink-0 rounded-[12px] object-cover shadow-[0_2px_8px_rgba(0,0,0,0.06)]"
+              className="h-10 w-10 shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
             />
             <span className="font-display text-[22px] font-bold leading-none tracking-[-0.02em] text-mint-ink">
               SIAMU
@@ -248,16 +318,19 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
           </Link>
         </header>
 
-        {/* 2. Main Split 2-Column Layout (Left Value Column + Right Auth Card) */}
+        {/* 2. Main Layout: Mobile 2-Stage Ease-In-Out Switcher | Desktop Split 2-Column */}
         <main
           id="konten-utama"
-          className="grid w-full flex-1 grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10"
+          className="relative grid w-full flex-1 grid-cols-1 items-center lg:grid-cols-12 lg:gap-10"
         >
-          {/* Left Value Column (6/12) */}
+          {/* Bagian 1 (Mobile Stage 1 / Desktop Left Column 6/12): Value Pillars sampai Card 03 */}
           <section
             aria-label="Keunggulan SIAMU"
-            className="lp-reveal flex flex-col gap-6 lg:col-span-6"
-            style={{ animationDelay: "60ms" }}
+            className={`flex-col gap-5 lg:col-span-6 lg:flex lg:gap-6 ${
+              mobileStage === "form"
+                ? "hidden"
+                : "auth-mobile-intro flex"
+            }`}
           >
             <div className="flex flex-col gap-3">
               <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-spring-mint px-3 py-1 text-[13px] font-bold text-mint-ink">
@@ -265,11 +338,11 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
                 <span>Asisten Dapur Warung Makan</span>
               </span>
 
-              <h1 className="font-display text-[clamp(2rem,3.6vw,2.625rem)] font-bold leading-[1.12] tracking-[-0.015em] text-mint-ink">
+              <h1 className="font-display text-[clamp(1.85rem,3.6vw,2.625rem)] font-bold leading-[1.12] tracking-[-0.015em] text-mint-ink">
                 Kelola Stok, HPP, dan Menu Harian Lebih Cepat
               </h1>
 
-              <p className="max-w-[480px] text-pretty text-[16px] leading-relaxed text-mint-muted">
+              <p className="max-w-[480px] text-pretty text-[15px] leading-relaxed text-mint-muted sm:text-[16px]">
                 Dirancang khusus untuk pemilik warung makan Indonesia agar bahan
                 terpakai maksimal dan margin tetap aman.
               </p>
@@ -296,16 +369,36 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
                 </li>
               ))}
             </ol>
+
+            {/* Mobile-only scroll/tap trigger to slide up Bagian 2 (Form Login + Panda) */}
+            <div className="mt-1 flex flex-col items-center gap-2 lg:hidden">
+              <button
+                type="button"
+                onClick={() => goToMobileStage("form")}
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[28px] bg-mint-ink px-6 py-3 text-[15px] font-semibold text-mint-on-dark transition-[background-color,transform] duration-150 active:scale-[0.985] motion-reduce:transform-none"
+              >
+                <CaretDoubleUp size={18} weight="bold" aria-hidden="true" />
+                <span>
+                  {isLogin ? "Geser ke Atas untuk Masuk" : "Geser ke Atas untuk Daftar"}
+                </span>
+              </button>
+              <span className="text-[12px] font-medium text-mint-muted">
+                Geser layar ke atas atau ketuk tombol untuk membuka form
+              </span>
+            </div>
           </section>
 
-          {/* Right Auth Card (6/12) */}
+          {/* Bagian 2 (Mobile Stage 2 rising ease-in-out / Desktop Right Column 6/12): Form Login + Panda */}
           <section
             aria-label="Formulir Masuk dan Daftar"
-            className="lp-reveal mt-14 flex justify-center sm:mt-16 lg:col-span-6 lg:mt-12 lg:justify-end"
-            style={{ animationDelay: "140ms" }}
+            className={`flex-col items-center lg:col-span-6 lg:mt-12 lg:flex lg:items-end ${
+              mobileStage === "form"
+                ? "auth-mobile-rise mt-14 flex"
+                : "hidden"
+            }`}
           >
             <div className="group relative w-full max-w-[460px]">
-              <PandaPeekHead delayMs={260} />
+              <PandaPeekHead delayMs={mobileStage === "form" ? 120 : 260} />
               <div className="relative z-10 flex w-full flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-6 shadow-[var(--shadow-card-float)] sm:p-8">
               <header className="flex flex-col items-center gap-1 text-center">
                 <h2 className="font-display text-[26px] font-bold leading-tight tracking-[-0.015em] text-mint-ink">
@@ -640,8 +733,18 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
                 </Link>
               </div>
               </div>
-              <PandaGrippingPaws delayMs={290} />
+              <PandaGrippingPaws delayMs={mobileStage === "form" ? 150 : 290} />
             </div>
+
+            {/* Mobile-only return button back to Bagian 1 */}
+            <button
+              type="button"
+              onClick={() => goToMobileStage("intro")}
+              className="mt-4 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-mint-outline bg-mint-card/85 px-4 py-2 text-[13px] font-semibold text-mint-muted transition-colors hover:text-mint-ink lg:hidden"
+            >
+              <CaretDown size={15} weight="bold" aria-hidden="true" />
+              <span>Lihat Kembali 3 Keunggulan</span>
+            </button>
           </section>
         </main>
 

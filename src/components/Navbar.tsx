@@ -7,9 +7,11 @@ export function Navbar() {
   const { pathname } = useLocation();
   const { resetDemoData } = useWarung();
 
-  // Halaman /, /dashboard (Stitch contextual header), dan /menu-hari-ini punya header sendiri
+  // Halaman /, /login, /register, /dashboard, dan /menu-hari-ini punya header sendiri
   if (
     pathname === "/" ||
+    pathname === "/login" ||
+    pathname === "/register" ||
     pathname === "/dashboard" ||
     pathname === "/menu-hari-ini"
   ) {

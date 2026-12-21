@@ -52,13 +52,13 @@ export function NotFoundPage() {
       {/* Main 404 Stage */}
       <main
         id="konten-utama"
-        className="relative z-10 mx-auto flex w-full max-w-[1100px] flex-1 flex-col items-center justify-center px-5 pb-12 pt-2 text-center sm:px-8"
+        className="relative z-10 mx-auto flex w-full max-w-[1100px] flex-1 flex-col items-center justify-between px-5 pb-10 pt-2 text-center sm:justify-center sm:px-8 sm:pb-12"
       >
         {/* Giant 404 Typography + Centered Confused Panda Mascot */}
-        <div className="relative flex w-full items-center justify-center py-2 sm:py-4">
+        <div className="relative flex w-full flex-1 items-center justify-center py-2 sm:flex-none sm:py-4">
           <div
             aria-hidden="true"
-            className="lp-reveal select-none font-display text-[clamp(8.5rem,27vw,22rem)] font-bold leading-[0.86] tracking-[-0.04em] text-white/95 drop-shadow-[0_12px_32px_rgba(0,80,48,0.07)]"
+            className="lp-reveal select-none font-display text-[clamp(11.5rem,44vw,22rem)] font-bold leading-[0.86] tracking-[-0.04em] text-white/95 drop-shadow-[0_12px_32px_rgba(0,80,48,0.07)] sm:text-[clamp(12rem,27vw,22rem)]"
           >
             404
           </div>
@@ -71,14 +71,14 @@ export function NotFoundPage() {
               height={720}
               fetchPriority="high"
               decoding="async"
-              className="relative z-10 h-[clamp(210px,38vw,350px)] w-auto max-w-[82vw] object-contain drop-shadow-[0_12px_24px_rgba(0,45,26,0.12)]"
+              className="relative z-10 h-[clamp(215px,38vw,350px)] w-auto max-w-[82vw] object-contain drop-shadow-[0_12px_24px_rgba(0,45,26,0.12)]"
             />
           </div>
         </div>
 
         {/* Copy & Primary Action */}
         <div
-          className="lp-reveal mt-4 flex flex-col items-center gap-2.5 sm:mt-6"
+          className="lp-reveal mt-2 flex flex-col items-center gap-2.5 sm:mt-6"
           style={{ animationDelay: "120ms" }}
         >
           <h1 className="font-display text-[clamp(1.75rem,4vw,2.65rem)] font-bold leading-[1.15] tracking-[-0.02em] text-mint-ink">

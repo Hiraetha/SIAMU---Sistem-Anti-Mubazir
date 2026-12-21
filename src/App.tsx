@@ -1,17 +1,11 @@
 import { useEffect } from "react";
-import {
-  BrowserRouter,
-  Navigate,
-  Route,
-  Routes,
-  useLocation,
-} from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { WarungProvider } from "./context/WarungContext";
-import { Navbar } from "./components/Navbar";
 import { LandingPage } from "./pages/LandingPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { PublicMenuPage } from "./pages/PublicMenuPage";
 import { AuthPage } from "./pages/AuthPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
 
 function RouteEffects() {
   const { pathname } = useLocation();
@@ -26,8 +20,10 @@ function RouteEffects() {
       document.title = "Masuk ke Dapur SIAMU | SIAMU";
     } else if (pathname === "/register") {
       document.title = "Daftar Akun | SIAMU";
-    } else {
+    } else if (pathname === "/") {
       document.title = "SIAMU | Agen AI Menu, HPP, dan Stok Anti-Limbah Warung Makan";
+    } else {
+      document.title = "404 Halaman Tidak Ditemukan | SIAMU";
     }
   }, [pathname]);
 
@@ -39,14 +35,13 @@ export function App() {
     <WarungProvider>
       <BrowserRouter>
         <RouteEffects />
-        <Navbar />
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<AuthPage initialMode="login" />} />
           <Route path="/register" element={<AuthPage initialMode="register" />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/menu-hari-ini" element={<PublicMenuPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>
     </WarungProvider>

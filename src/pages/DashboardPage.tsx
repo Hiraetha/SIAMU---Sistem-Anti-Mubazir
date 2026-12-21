@@ -19,6 +19,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { useWarung } from "../context/WarungContext";
+import { RecipeDropdown } from "../components/RecipeDropdown";
 import {
   WARUNG_PROFILE,
   calculateSupplierTotal,
@@ -35,10 +36,10 @@ function getStockTag(item: IngredientItem): {
   highlighted: boolean;
 } {
   if (item.statusKedaluwarsa === "kritis") {
-    return { label: "Prioritas Anti-Limbah", highlighted: true };
+    return { label: "Prioritas", highlighted: true };
   }
   if (item.statusKedaluwarsa === "segera") {
-    return { label: `Segera Olah (${item.sisaHari}h)`, highlighted: false };
+    return { label: `Segera (${item.sisaHari}h)`, highlighted: false };
   }
   return { label: "Aman", highlighted: false };
 }
@@ -62,6 +63,7 @@ export function DashboardPage() {
   const [stockMode, setStockMode] = useState<StockViewMode>("anti-limbah");
   const [stockSearch, setStockSearch] = useState<string>("");
   const [stockPage, setStockPage] = useState<number>(1);
+  const [expandedStockId, setExpandedStockId] = useState<string | null>(null);
 
   const [selectedRecipeId, setSelectedRecipeId] = useState<string>(
     () => recipes[0]?.id ?? "rec-01"
@@ -78,12 +80,6 @@ export function DashboardPage() {
   const [gate2ApprovedLocal, setGate2ApprovedLocal] = useState<boolean>(() =>
     priceProposals.every((p) => p.keputusan === "disetujui")
   );
-
-  // Featured quick-tabs (top 3 anti-limbah recipes)
-  const featuredRecipes = useMemo(() => {
-    const antiLimbah = recipes.filter((r) => r.prioritasAntiLimbah);
-    return (antiLimbah.length >= 3 ? antiLimbah : recipes).slice(0, 3);
-  }, [recipes]);
 
   const activeRecipe = useMemo(
     () => recipes.find((r) => r.id === selectedRecipeId) ?? recipes[0],
@@ -194,11 +190,13 @@ export function DashboardPage() {
   const handleStockModeChange = (mode: StockViewMode) => {
     setStockMode(mode);
     setStockPage(1);
+    setExpandedStockId(null);
   };
 
   const handleStockSearchChange = (value: string) => {
     setStockSearch(value);
     setStockPage(1);
+    setExpandedStockId(null);
   };
 
   const handleScanNota = () => {
@@ -267,6 +265,7 @@ export function DashboardPage() {
     setStockMode("anti-limbah");
     setStockSearch("");
     setStockPage(1);
+    setExpandedStockId(null);
     setSelectedRecipeId(recipes[0]?.id ?? "rec-01");
     setPortions(40);
     setTargetMargin(40);
@@ -287,13 +286,13 @@ export function DashboardPage() {
               className="inline-flex min-h-[42px] items-center gap-2.5 rounded-[28px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint-ink"
             >
               <img
-                src="/siamu-logo.jpg"
+                src="/icons/logo-256.png"
                 alt="Logo SIAMU"
                 width={38}
                 height={38}
                 fetchPriority="high"
                 decoding="async"
-                className="h-9 w-9 shrink-0 rounded-[11px] object-cover shadow-[0_2px_8px_rgba(0,0,0,0.06)]"
+                className="h-9 w-9 shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
               />
               <span className="font-display text-[21px] font-bold leading-none tracking-[-0.02em] text-mint-ink">
                 SIAMU
@@ -497,30 +496,46 @@ export function DashboardPage() {
               ) : (
                 <div
                   key={`${stockMode}-${currentPage}-${stockSearch}`}
-                  className="dash-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-1.5 pr-1"
+                  className="dash-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden pb-1.5 pr-1"
                 >
                   {paginatedStock.map((item) => {
                     const tag = getStockTag(item);
                     const isNewlyScanned = recentScannedIds.includes(item.id);
+                    const isExpanded = expandedStockId === item.id;
                     return (
-                      <div
+                      <button
                         key={item.id}
-                        className={`flex flex-1 flex-col justify-between gap-1.5 rounded-[20px] border border-mint-outline bg-mint-subtle px-3.5 py-2.5 xl:px-4 xl:py-3 ${
+                        type="button"
+                        aria-expanded={isExpanded}
+                        title={`${item.nama} (${item.stok} ${item.satuan})`}
+                        onClick={() =>
+                          setExpandedStockId((prev) =>
+                            prev === item.id ? null : item.id
+                          )
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape" && isExpanded) {
+                            setExpandedStockId(null);
+                          }
+                        }}
+                        className={`group relative flex h-[84px] w-full shrink-0 flex-col justify-between rounded-[20px] border bg-mint-subtle px-3.5 py-2.5 text-left transition-colors duration-150 hover:border-mint-ink/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint-ink xl:px-4 xl:py-3 ${
                           isNewlyScanned
                             ? "dash-scan-flash border-mint-ink"
-                            : ""
+                            : isExpanded
+                              ? "border-mint-ink bg-mint-card"
+                              : "border-mint-outline"
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-display text-[15px] font-bold leading-snug text-mint-ink xl:text-[16px]">
+                        <div className="flex min-w-0 items-center justify-between gap-2">
+                          <span className="min-w-0 flex-1 truncate font-display text-[15px] font-bold leading-snug text-mint-ink xl:text-[16px]">
                             {item.nama}
                           </span>
-                          <span className="shrink-0 rounded-full border border-mint-outline bg-mint-card px-2.5 py-0.5 text-[12px] font-bold tabular-nums text-mint-ink">
+                          <span className="shrink-0 rounded-full border border-mint-outline bg-mint-card px-2 py-0.5 text-[11px] font-bold tabular-nums text-mint-ink">
                             {item.stok} {item.satuan}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[12px] font-medium tabular-nums text-mint-muted xl:text-[13px]">
+                        <div className="flex min-w-0 items-center justify-between gap-2">
+                          <span className="min-w-0 truncate text-[12px] font-medium tabular-nums text-mint-muted xl:text-[13px]">
                             {formatRupiah(item.hargaPerSatuan)}/{item.satuan}
                           </span>
                           <span
@@ -533,7 +548,22 @@ export function DashboardPage() {
                             {tag.label}
                           </span>
                         </div>
-                      </div>
+
+                        {/* Full title popover revealed on hover, focus, or click without changing card height */}
+                        <span
+                          role="tooltip"
+                          className={`pointer-events-none absolute inset-x-2.5 bottom-2 z-20 rounded-[12px] bg-mint-ink px-2.5 py-1.5 text-[12px] font-semibold leading-snug text-mint-on-dark shadow-[0_6px_16px_rgba(0,0,0,0.18)] transition-opacity duration-150 ${
+                            isExpanded
+                              ? "opacity-100"
+                              : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+                          }`}
+                        >
+                          {item.nama}
+                          <span className="ml-1.5 font-normal text-spring-mint">
+                            · sisa {item.sisaHari} hari
+                          </span>
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
@@ -577,10 +607,10 @@ export function DashboardPage() {
           {/* COLUMN 2 (5/12): Step 02 Kalkulator Resep & HPP */}
           <section className="flex min-h-0 flex-col lg:col-span-5">
             <article
-              className="lp-reveal flex min-h-0 flex-1 flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-4 shadow-[var(--shadow-card-float)] xl:p-5"
+              className="lp-reveal flex min-h-0 flex-1 flex-col gap-2.5 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-4 shadow-[var(--shadow-card-float)] xl:p-5"
               style={{ animationDelay: "140ms" }}
             >
-              <header className="flex shrink-0 flex-col gap-2 border-b border-mint-outline pb-3">
+              <header className="flex shrink-0 flex-col gap-1.5 border-b border-mint-outline pb-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-spring-mint font-body text-[12px] font-bold leading-none tabular-nums text-mint-ink">
                     02
@@ -600,55 +630,16 @@ export function DashboardPage() {
                 </div>
               </header>
 
-              {/* Recipe Tabs + 12-Recipe Selector */}
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                <div
-                  role="tablist"
-                  aria-label="Pilih menu unggulan"
-                  className="flex flex-wrap items-center gap-1.5"
-                >
-                  {featuredRecipes.map((rec) => {
-                    const active = rec.id === activeRecipe.id;
-                    return (
-                      <button
-                        key={rec.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setSelectedRecipeId(rec.id)}
-                        className={`min-h-[36px] rounded-[28px] px-3 py-1 text-[12px] font-semibold transition-colors duration-150 active:scale-[0.985] motion-reduce:transform-none ${
-                          active
-                            ? "bg-mint-ink text-mint-on-dark"
-                            : "border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
-                        }`}
-                      >
-                        {rec.nama}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <label className="sr-only" htmlFor="select-all-recipes">
-                  Pilih dari semua 12 resep warung
-                </label>
-                <select
-                  id="select-all-recipes"
-                  value={activeRecipe.id}
-                  onChange={(e) => setSelectedRecipeId(e.target.value)}
-                  className="min-h-[36px] rounded-[28px] border border-mint-outline bg-mint-card px-3 py-1 text-[12px] font-semibold text-mint-ink focus-visible:outline-2 focus-visible:outline-mint-ink"
-                >
-                  {recipes.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.prioritasAntiLimbah ? "★ " : ""}
-                      {r.nama}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* Custom Spring-Mint 12-Recipe Selector (single-row, replaces system select) */}
+              <RecipeDropdown
+                recipes={recipes}
+                activeRecipe={activeRecipe}
+                onSelect={setSelectedRecipeId}
+              />
 
               {/* Interactive Sliders + Stepper Controls */}
-              <div className="grid shrink-0 grid-cols-1 gap-3 rounded-[20px] border border-mint-outline bg-mint-subtle px-3.5 py-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
+              <div className="grid shrink-0 grid-cols-1 gap-2.5 rounded-[18px] border border-mint-outline bg-mint-subtle px-3.5 py-2 sm:grid-cols-2">
+                <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="input-porsi"
@@ -687,11 +678,11 @@ export function DashboardPage() {
                     value={portions}
                     aria-valuetext={`${portions} porsi`}
                     onChange={(e) => updatePortions(Number(e.target.value))}
-                    className="mint-slider h-4 w-full cursor-pointer"
+                    className="mint-slider h-3.5 w-full cursor-pointer"
                   />
                 </div>
 
-                <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="input-margin"
@@ -730,21 +721,21 @@ export function DashboardPage() {
                     value={targetMargin}
                     aria-valuetext={`${targetMargin} persen`}
                     onChange={(e) => updateMargin(Number(e.target.value))}
-                    className="mint-slider h-4 w-full cursor-pointer"
+                    className="mint-slider h-3.5 w-full cursor-pointer"
                   />
                 </div>
               </div>
 
               {/* Compact 3-Column Breakdown Table */}
-              <div className="min-h-0 flex-1 overflow-y-auto pr-3.5">
+              <div className="min-h-[140px] flex-1 overflow-y-auto pr-3.5">
                 <table className="w-full border-collapse text-left">
                   <thead className="sticky top-0 z-10 bg-mint-card">
                     <tr className="border-b border-mint-outline text-[11px] font-bold uppercase tracking-wide text-mint-muted">
-                      <th className="bg-mint-card py-2 pr-2">Bahan</th>
-                      <th className="bg-mint-card px-2 py-2 text-right">
+                      <th className="bg-mint-card py-1.5 pr-2">Bahan</th>
+                      <th className="bg-mint-card px-2 py-1.5 text-right">
                         Takaran
                       </th>
-                      <th className="bg-mint-card py-2 pl-2 text-right">
+                      <th className="bg-mint-card py-1.5 pl-2 text-right">
                         Subtotal ({portions}x)
                       </th>
                     </tr>
@@ -755,13 +746,13 @@ export function DashboardPage() {
                   >
                     {activeRecipe.rincianHpp.map((row) => (
                       <tr key={row.bahan}>
-                        <td className="py-2.5 pr-2 text-[13px] font-medium text-mint-ink">
+                        <td className="py-2 pr-2 text-[13px] font-medium text-mint-ink">
                           {row.bahan}
                         </td>
-                        <td className="px-2 py-2.5 text-right text-[12px] tabular-nums text-mint-muted">
+                        <td className="px-2 py-2 text-right text-[12px] tabular-nums text-mint-muted">
                           {row.takaran}
                         </td>
-                        <td className="py-2.5 pl-2 text-right text-[13px] font-semibold tabular-nums text-mint-ink">
+                        <td className="py-2 pl-2 text-right text-[13px] font-semibold tabular-nums text-mint-ink">
                           {formatRupiah(row.biaya * portions)}
                         </td>
                       </tr>
@@ -770,44 +761,43 @@ export function DashboardPage() {
                 </table>
               </div>
 
-              {/* 2x2 KPI Grid */}
-              <div className="mt-auto grid shrink-0 grid-cols-2 gap-2">
-                <div className="rounded-[18px] border border-mint-outline bg-mint-subtle px-3.5 py-2.5">
-                  <div className="text-[11px] font-bold text-mint-muted">
-                    HPP / Porsi
+              {/* Compact KPI Summary (Primary Pair + Single Meta Strip) */}
+              <div className="mt-auto flex shrink-0 flex-col gap-1.5">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-[16px] border border-mint-outline bg-mint-subtle px-3.5 py-2">
+                    <div className="text-[11px] font-bold text-mint-muted">
+                      HPP / Porsi
+                    </div>
+                    <div className="font-display text-[17px] font-bold leading-tight tabular-nums text-mint-ink">
+                      {formatRupiah(calc.hppPerPortion)}
+                    </div>
                   </div>
-                  <div className="font-display text-[18px] font-bold tabular-nums text-mint-ink">
-                    {formatRupiah(calc.hppPerPortion)}
+
+                  <div className="rounded-[16px] border border-mint-ink bg-spring-mint px-3.5 py-2">
+                    <div className="text-[11px] font-bold text-mint-ink">
+                      Saran Harga Jual
+                    </div>
+                    <div className="font-display text-[17px] font-bold leading-tight tabular-nums text-mint-ink">
+                      {formatRupiah(calc.suggestedPrice)}
+                    </div>
                   </div>
                 </div>
 
-                <div className="rounded-[18px] border border-mint-ink bg-spring-mint px-3.5 py-2.5">
-                  <div className="text-[11px] font-bold text-mint-ink">
-                    Saran Harga Jual
-                  </div>
-                  <div className="font-display text-[18px] font-bold tabular-nums text-mint-ink">
-                    {formatRupiah(calc.suggestedPrice)}
-                  </div>
-                </div>
-
-                <div className="rounded-[18px] border border-mint-outline bg-mint-subtle px-3.5 py-2.5">
-                  <div className="text-[11px] font-bold text-mint-muted">
-                    Est. Laba Bersih
-                  </div>
-                  <div className="font-display text-[18px] font-bold tabular-nums text-mint-ink">
-                    {formatRupiah(calc.estNetProfit)}
-                  </div>
-                </div>
-
-                <div className="rounded-[18px] border border-mint-outline bg-mint-subtle px-3.5 py-2.5">
-                  <div className="text-[11px] font-bold text-mint-muted">
-                    Bahan Kritis Diolah
-                  </div>
-                  <div className="font-display text-[18px] font-bold tabular-nums text-mint-ink">
-                    {activeRecipe.bahanKritisTerpakai.length > 0
-                      ? `${activeRecipe.bahanKritisTerpakai.length} bahan`
-                      : "Reguler"}
-                  </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-mint-outline bg-mint-subtle px-3.5 py-1.5 text-[12px]">
+                  <span className="font-medium text-mint-muted">
+                    Est. Laba Bersih:{" "}
+                    <strong className="font-display text-[13px] font-bold tabular-nums text-mint-ink">
+                      {formatRupiah(calc.estNetProfit)}
+                    </strong>
+                  </span>
+                  <span className="font-medium text-mint-muted">
+                    Bahan Kritis:{" "}
+                    <strong className="font-display text-[13px] font-bold tabular-nums text-mint-ink">
+                      {activeRecipe.bahanKritisTerpakai.length > 0
+                        ? `${activeRecipe.bahanKritisTerpakai.length} bahan`
+                        : "Reguler"}
+                    </strong>
+                  </span>
                 </div>
               </div>
             </article>

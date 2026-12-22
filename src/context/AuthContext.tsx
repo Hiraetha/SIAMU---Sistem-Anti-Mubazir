@@ -12,6 +12,7 @@ import {
   getAccessToken,
   getRefreshToken,
   getStoredUser,
+  normalizeUserRole,
   saveAuthSession,
   subscribeAuthExpired,
   type AuthUser,
@@ -37,11 +38,25 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function normalizeUser(
+  raw: (Partial<AuthUser> & { role?: string }) | null | undefined
+): AuthUser | null {
+  if (!raw || typeof raw.email !== "string") return null;
+  return {
+    id: raw.id ?? "",
+    nama: raw.nama ?? raw.email,
+    email: raw.email,
+    peran: normalizeUserRole(raw.peran ?? raw.role),
+    kontak: raw.kontak ?? null,
+    aktif: raw.aktif,
+    createdAt: raw.createdAt,
+  };
+}
+
 function extractUser(res: { user?: AuthUser } | AuthUser | null | undefined): AuthUser | null {
   if (!res) return null;
-  if ("user" in res && res.user) return res.user;
-  if ("email" in res && typeof res.email === "string") return res as AuthUser;
-  return null;
+  if ("user" in res && res.user) return normalizeUser(res.user);
+  return normalizeUser(res as AuthUser);
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -96,9 +111,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const data = await authApi.login({ email, password });
-    saveAuthSession({ user: data.user, tokens: data.tokens });
-    setUser(data.user);
-    return data.user;
+    const normalized = normalizeUser(data.user) ?? data.user;
+    saveAuthSession({ user: normalized, tokens: data.tokens });
+    setUser(normalized);
+    return normalized;
   }, []);
 
   const register = useCallback(
@@ -109,12 +125,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       kontak?: string;
     }) => {
       const data = await authApi.register(payload);
-      if (data.tokens?.accessToken && data.user) {
-        saveAuthSession({ user: data.user, tokens: data.tokens });
-        setUser(data.user);
-        return { user: data.user, autoLoggedIn: true };
+      const normalized = normalizeUser(data.user);
+      if (data.tokens?.accessToken && normalized) {
+        saveAuthSession({ user: normalized, tokens: data.tokens });
+        setUser(normalized);
+        return { user: normalized, autoLoggedIn: true };
       }
-      return { user: data.user ?? null, autoLoggedIn: false };
+      return { user: normalized, autoLoggedIn: false };
     },
     []
   );

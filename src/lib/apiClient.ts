@@ -84,22 +84,24 @@ export function getRefreshToken(): string | null {
   }
 }
 
+export function normalizeUserRole(raw?: unknown): UserRole {
+  const value = String(raw ?? "").trim().toLowerCase();
+  if (value === "pemilik" || value === "owner") return "pemilik";
+  if (value === "agen" || value === "agent") return "agen";
+  return "staf";
+}
+
 export function getStoredUser(): AuthUser | null {
   try {
     const raw = window.localStorage.getItem(AUTH_STORAGE_KEYS.user);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<AuthUser>;
+    const parsed = JSON.parse(raw) as Partial<AuthUser> & { role?: string };
     if (!parsed || typeof parsed.email !== "string") return null;
     return {
       id: parsed.id ?? "",
       nama: parsed.nama ?? parsed.email,
       email: parsed.email,
-      peran:
-        parsed.peran === "pemilik" ||
-        parsed.peran === "staf" ||
-        parsed.peran === "agen"
-          ? parsed.peran
-          : "staf",
+      peran: normalizeUserRole(parsed.peran ?? parsed.role),
       kontak: parsed.kontak ?? null,
       aktif: parsed.aktif,
     };

@@ -21,8 +21,14 @@ interface AgentRunnerModalProps {
 }
 
 export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
-  const { isAuthenticated, isOwner } = useAuth();
-  const { liveAgentRuns, syncFromBackend } = useWarung();
+  const { isAuthenticated, isOwner, logout } = useAuth();
+  const {
+    ingredients,
+    recipes,
+    suppliers,
+    liveAgentRuns,
+    syncFromBackend,
+  } = useWarung();
 
   const [tanggal, setTanggal] = useState(() => getTodayJakartaIso());
   const [tujuan, setTujuan] = useState(
@@ -34,6 +40,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
   const [catatan, setCatatan] = useState("");
 
   const [running, setRunning] = useState(false);
+  const [demoRuns, setDemoRuns] = useState<AgentRunDto[]>([]);
   const [selectedRun, setSelectedRun] = useState<AgentRunDto | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -53,8 +60,68 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
     setErrorMsg("");
     setStatusMsg("");
 
-    if (!isAuthenticated || !isOwner) {
-      setErrorMsg("Menjalankan Agen AI khusus untuk akun Pemilik yang sudah masuk.");
+    // Mode Demo: jalankan simulasi deterministik memakai data seed agar tombol selalu fungsional
+    if (!isAuthenticated) {
+      setRunning(true);
+      window.setTimeout(() => {
+        const kritis = ingredients.filter(
+          (i) => i.statusKedaluwarsa === "kritis"
+        );
+        const prioritasMenu = recipes
+          .filter((r) => r.prioritasAntiLimbah)
+          .slice(0, 4);
+        const porsiNum = Number(targetPorsi) || 25;
+
+        const simulated: AgentRunDto = {
+          id: `demo-run-${Date.now()}`,
+          tanggal,
+          tujuan: tujuan.trim() || "Rencana harian anti-limbah",
+          targetPorsi: porsiNum,
+          mode,
+          status: "selesai (demo)",
+          ringkasan:
+            `Mode Demo: Ditemukan ${kritis.length} bahan kritis (≤ 24 jam). ` +
+            `Agen merekomendasikan ${prioritasMenu.map((m) => m.nama).join(", ")} untuk ${porsiNum} porsi, ` +
+            `membandingkan ${suppliers.length} supplier, dan menyiapkan 3 Gerbang Approval di kolom kanan Dashboard.`,
+          approvalIds: ["demo-po-1", "demo-harga-2", "demo-publikasi-3"],
+          toolCalls: [
+            {
+              name: "stok.cek_batch_fefo",
+              status: "ok",
+              durationMs: 42,
+            },
+            {
+              name: "menu_harian.saran_anti_limbah",
+              status: "ok",
+              durationMs: 68,
+            },
+            {
+              name: "hpp.hitung_deterministik",
+              status: "ok",
+              durationMs: 35,
+            },
+            {
+              name: "approval.siapkan_3_gerbang_hitl",
+              status: "ok",
+              durationMs: 51,
+            },
+          ],
+        };
+
+        setDemoRuns((prev) => [simulated, ...prev]);
+        setSelectedRun(simulated);
+        setStatusMsg(
+          "Simulasi Agen AI selesai. Tutup dialog ini dan tinjau 3 Gerbang Approval di kolom kanan Dashboard."
+        );
+        setRunning(false);
+      }, 320);
+      return;
+    }
+
+    if (!isOwner) {
+      setErrorMsg(
+        "Akun Anda login sebagai Staf. Endpoint POST /api/v1/agent/run khusus untuk Pemilik. Gunakan tombol Keluar ke Mode Demo di atas jika ingin mencoba simulasi."
+      );
       return;
     }
 
@@ -85,11 +152,15 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
     }
   };
 
-  const handleInspectRun = async (runId: string) => {
+  const handleInspectRun = async (run: AgentRunDto) => {
+    if (!isAuthenticated || run.id.startsWith("demo-run-")) {
+      setSelectedRun(run);
+      return;
+    }
     setLoadingDetail(true);
     setErrorMsg("");
     try {
-      const detail = await agentApi.getRun(runId);
+      const detail = await agentApi.getRun(run.id);
       setSelectedRun(detail);
     } catch (err) {
       setErrorMsg(getFriendlyErrorMessage(err));
@@ -111,6 +182,8 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
   };
 
   if (!open) return null;
+
+  const displayedRuns = isAuthenticated ? liveAgentRuns : demoRuns;
 
   return (
     <div
@@ -148,21 +221,31 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
         </header>
 
         {!isAuthenticated ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-mint-ink bg-mint-canvas p-4 text-[13px] text-mint-ink">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-mint-ink bg-mint-canvas p-3.5 text-[13px] text-mint-ink">
             <span>
-              Masuk sebagai Pemilik untuk menjalankan endpoint POST /api/v1/agent/run
-              dan meninjau log toolCalls secara langsung.
+              Mode Demo aktif: klik tombol di bawah untuk menjalankan simulasi
+              Agen AI lokal, atau masuk sebagai Pemilik untuk API live.
             </span>
             <Link
               to="/login"
-              className="inline-flex min-h-[42px] items-center rounded-full bg-mint-ink px-5 text-[13px] font-semibold text-mint-on-dark"
+              className="inline-flex min-h-[38px] items-center rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark"
             >
               Masuk Akun Pemilik
             </Link>
           </div>
         ) : !isOwner ? (
-          <div className="rounded-[18px] border border-mint-outline bg-mint-subtle p-4 text-[13px] font-medium text-mint-ink">
-            Khusus Pemilik: akun Staf tidak memiliki izin untuk memicu Agen AI.
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-mint-ink bg-mint-canvas p-3.5 text-[13px] font-medium text-mint-ink">
+            <span>
+              Akun Anda login sebagai Staf (pendaftar baru setelah Pemilik
+              pertama otomatis menjadi Staf). Agen AI khusus Pemilik.
+            </span>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="min-h-[38px] rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark"
+            >
+              Keluar ke Mode Demo
+            </button>
           </div>
         ) : null}
 
@@ -251,7 +334,9 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                 className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
               >
                 <option value="llm">LLM (dengan fallback deterministik)</option>
-                <option value="aturan">Aturan Deterministik (cepat, tanpa LLM)</option>
+                <option value="aturan">
+                  Aturan Deterministik (cepat, tanpa LLM)
+                </option>
               </select>
             </div>
 
@@ -299,7 +384,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
 
             <button
               type="submit"
-              disabled={running || !isAuthenticated || !isOwner}
+              disabled={running || (isAuthenticated && !isOwner)}
               className="mt-1 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-50"
             >
               {running ? (
@@ -312,7 +397,13 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
               ) : (
                 <Play size={17} weight="bold" aria-hidden="true" />
               )}
-              <span>{running ? "Menjalankan Agen..." : "Jalankan Agen Sekarang"}</span>
+              <span>
+                {running
+                  ? "Menjalankan Agen..."
+                  : !isAuthenticated
+                    ? "Jalankan Agen (Simulasi Demo)"
+                    : "Jalankan Agen Sekarang"}
+              </span>
             </button>
           </form>
 
@@ -326,7 +417,8 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
               <div className="flex flex-col gap-2.5 rounded-[16px] border border-mint-ink bg-mint-card p-3.5 text-[12px]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-mint-ink">
-                    Status: {selectedRun.status ?? "selesai"} ({selectedRun.mode ?? mode})
+                    Status: {selectedRun.status ?? "selesai"} (
+                    {selectedRun.mode ?? mode})
                   </span>
                   {selectedRun.status === "running" && (
                     <button
@@ -346,12 +438,13 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                   </p>
                 )}
 
-                {selectedRun.approvalIds && selectedRun.approvalIds.length > 0 && (
-                  <div className="rounded-[10px] bg-spring-mint/60 px-2.5 py-1.5 font-semibold text-mint-ink">
-                    {selectedRun.approvalIds.length} draf approval masuk ke
-                    Gerbang Pemilik.
-                  </div>
-                )}
+                {selectedRun.approvalIds &&
+                  selectedRun.approvalIds.length > 0 && (
+                    <div className="rounded-[10px] bg-spring-mint/60 px-2.5 py-1.5 font-semibold text-mint-ink">
+                      {selectedRun.approvalIds.length} draf approval masuk ke
+                      Gerbang Pemilik.
+                    </div>
+                  )}
 
                 {selectedRun.toolCalls && selectedRun.toolCalls.length > 0 && (
                   <div className="flex flex-col gap-1.5 border-t border-mint-outline pt-2">
@@ -379,22 +472,27 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
               </div>
             ) : loadingDetail ? (
               <div className="flex items-center gap-2 text-[13px] text-mint-muted">
-                <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
+                <CircleNotch
+                  size={16}
+                  className="animate-spin"
+                  aria-hidden="true"
+                />
                 <span>Memuat detail eksekusi...</span>
               </div>
             ) : null}
 
-            {liveAgentRuns.length === 0 ? (
+            {displayedRuns.length === 0 ? (
               <p className="text-[13px] text-mint-muted">
-                Belum ada riwayat eksekusi agen pada sesi ini.
+                Belum ada riwayat eksekusi. Klik tombol Jalankan Agen di sebelah
+                kiri untuk melihat hasil dan daftar toolCalls.
               </p>
             ) : (
               <ul className="flex flex-col gap-2">
-                {liveAgentRuns.slice(0, 6).map((run) => (
+                {displayedRuns.slice(0, 6).map((run) => (
                   <li key={run.id}>
                     <button
                       type="button"
-                      onClick={() => void handleInspectRun(run.id)}
+                      onClick={() => void handleInspectRun(run)}
                       className={`flex w-full items-center justify-between gap-2 rounded-[14px] border px-3 py-2 text-left text-[12px] transition-colors ${
                         selectedRun?.id === run.id
                           ? "border-mint-ink bg-mint-card"

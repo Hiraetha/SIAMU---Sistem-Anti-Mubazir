@@ -1071,9 +1071,20 @@ export function DashboardPage() {
               </header>
 
               {!canApproveHitl && (
-                <div className="flex items-center gap-2 rounded-[14px] border border-mint-ink bg-mint-canvas px-3 py-2 text-[12px] font-semibold text-mint-ink">
-                  <Lock size={15} weight="bold" aria-hidden="true" />
-                  <span>Khusus Pemilik: tombol approval dinonaktifkan untuk Staf.</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-mint-ink bg-mint-canvas px-3 py-2 text-[12px] font-semibold text-mint-ink">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Lock size={15} weight="bold" aria-hidden="true" />
+                    <span>
+                      Akun Staf: approval khusus Pemilik.
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void logout()}
+                    className="rounded-full bg-mint-ink px-2.5 py-1 text-[11px] font-semibold text-mint-on-dark"
+                  >
+                    Pakai Mode Demo
+                  </button>
                 </div>
               )}
 

@@ -47,15 +47,21 @@ import {
   extractArray,
   getTodayJakartaIso,
 } from "../lib/siamuAdapters";
-import { formatRupiah } from "../data/warungSeed";
+import {
+  WARUNG_PROFILE,
+  calculateSupplierTotal,
+  formatRupiah,
+} from "../data/warungSeed";
 
 type OpsTab = "stok" | "menu-harian" | "restock" | "master" | "sistem";
 
 export function OperationsPage() {
-  const { user, isAuthenticated, isOwner } = useAuth();
+  const { user, isAuthenticated, isOwner, logout } = useAuth();
   const {
-    dataSource,
     loadingLive,
+    ingredients,
+    recipes,
+    suppliers,
     liveDashboard,
     liveBatches,
     liveBahan,
@@ -63,7 +69,13 @@ export function OperationsPage() {
     liveSuppliers,
     syncFromBackend,
     setPublishedKonten,
+    addIngredient,
+    selectSupplierForPo,
+    decidePublishGate,
   } = useWarung();
+
+  const isDemoMode = !isAuthenticated;
+  const canUseOwnerControls = isDemoMode || isOwner;
 
   const [activeTab, setActiveTab] = useState<OpsTab>("stok");
   const [busy, setBusy] = useState(false);
@@ -89,7 +101,9 @@ export function OperationsPage() {
   const [allowPartial, setAllowPartial] = useState(false);
   const [kontenKanal, setKontenKanal] = useState<KontenKanal>("wa");
   const [kontenGaya, setKontenGaya] = useState("ramah");
-  const [kontenTeks, setKontenTeks] = useState("");
+  const [kontenTeks, setKontenTeks] = useState(
+    `Menu spesial anti-limbah hari ini di ${WARUNG_PROFILE.nama}! Ayam Suwir Kemangi Rp 16.000 dan Oseng Tempe Cabai Hijau Rp 8.000, fresh dimasak pagi ini.`
+  );
   const [lastKonten, setLastKonten] = useState<KontenMenuDto | null>(null);
 
   // Tab 3: Restock & PO
@@ -140,7 +154,19 @@ export function OperationsPage() {
   const [hppSnapshots, setHppSnapshots] = useState<HppSnapshotDto[]>([]);
 
   // Tab 5: Pengaturan, Staf, Audit, Health
-  const [pengaturanJson, setPengaturanJson] = useState("{}");
+  const [pengaturanJson, setPengaturanJson] = useState(() =>
+    JSON.stringify(
+      {
+        namaWarung: WARUNG_PROFILE.nama,
+        alamat: WARUNG_PROFILE.alamat,
+        jamBuka: WARUNG_PROFILE.jamBuka,
+        zonaWaktu: "Asia/Jakarta",
+        ambangKedaluwarsaHari: 3,
+      },
+      null,
+      2
+    )
+  );
   const [staffNama, setStaffNama] = useState("");
   const [staffEmail, setStaffEmail] = useState("");
   const [staffPass, setStaffPass] = useState("");
@@ -171,7 +197,13 @@ export function OperationsPage() {
     }
   };
 
+  // Check health on tab 5 even in Demo mode (GET / is public)
   useEffect(() => {
+    if (activeTab === "sistem") {
+      void healthApi
+        .check()
+        .then((h) => setHealthText(h.ok ? `Online (${h.text})` : "Offline"));
+    }
     if (!isAuthenticated) return;
     if (activeTab === "master") {
       void hppApi
@@ -180,9 +212,6 @@ export function OperationsPage() {
         .catch(() => {});
     }
     if (activeTab === "sistem") {
-      void healthApi
-        .check()
-        .then((h) => setHealthText(h.ok ? `Online (${h.text})` : "Offline"));
       void pengaturanApi
         .getAll()
         .then((cfg) => setPengaturanJson(JSON.stringify(cfg, null, 2)))
@@ -196,17 +225,89 @@ export function OperationsPage() {
     }
   }, [activeTab, isAuthenticated, isOwner, auditFilterAksi]);
 
+  // Unified lists for Demo fallback so selects & lists are never empty
+  const batchOptions =
+    !isDemoMode && liveBatches.length > 0
+      ? liveBatches.map((b) => ({
+          id: b.id,
+          nama: b.bahanNama ?? b.namaBahan ?? b.bahanId,
+          qtyLabel: `${b.qtyTersisa ?? b.qtySisa ?? 0} ${b.satuanDasar ?? "gram"}`,
+          expLabel: `${b.tglKedaluwarsa?.slice(0, 10) ?? "-"} (${daysUntilExpiry(b.tglKedaluwarsa)}h)`,
+          kritis: daysUntilExpiry(b.tglKedaluwarsa) <= 1,
+        }))
+      : ingredients.map((i) => ({
+          id: i.id,
+          nama: i.nama,
+          qtyLabel: `${i.stok} ${i.satuan}`,
+          expLabel: `sisa ${i.sisaHari} hari`,
+          kritis: i.statusKedaluwarsa === "kritis",
+        }));
+
+  const bahanOptions =
+    !isDemoMode && liveBahan.length > 0
+      ? liveBahan.map((b) => ({
+          id: b.id,
+          nama: b.nama,
+          satuan: b.satuanDasar,
+          meta: `v${b.version}`,
+        }))
+      : ingredients.map((i) => ({
+          id: i.id,
+          nama: i.nama,
+          satuan: i.satuan,
+          meta: i.kategori,
+        }));
+
+  const menuOptions =
+    !isDemoMode && liveMenus.length > 0
+      ? liveMenus.map((m) => ({
+          id: m.id,
+          nama: m.nama,
+          hargaJual: m.hargaJual,
+        }))
+      : recipes.map((r) => ({
+          id: r.id,
+          nama: r.nama,
+          hargaJual: r.hargaJualSaatIni,
+        }));
+
+  const supplierOptions =
+    !isDemoMode && liveSuppliers.length > 0
+      ? liveSuppliers.map((s) => ({ id: s.id, nama: s.nama }))
+      : suppliers.map((s) => ({ id: s.id, nama: s.nama }));
+
+  const dailyMenuItems =
+    !isDemoMode && liveDashboard?.menuHariIni?.items?.length
+      ? liveDashboard.menuHariIni.items
+      : recipes.slice(0, 5).map((r) => ({
+          menuId: r.id,
+          nama: r.nama,
+          hargaJual: r.hargaJualSaatIni,
+          targetPorsi: r.porsiTarget,
+        }));
+
   /* --- Tab 1 Handlers --- */
   const handleMutasiSubmit = (e: FormEvent) => {
     e.preventDefault();
+    clearFeedback();
     if (!mutasiBatchId) {
-      setErrorMsg("Pilih batch stok terlebih dahulu.");
+      setErrorMsg("Pilih batch atau bahan stok terlebih dahulu.");
       return;
     }
     if (mutasiTipe === "koreksi" && !mutasiAlasan.trim()) {
       setErrorMsg("Alasan wajib diisi untuk mutasi koreksi stok.");
       return;
     }
+
+    if (isDemoMode) {
+      const target = batchOptions.find((b) => b.id === mutasiBatchId);
+      setSuccessMsg(
+        `Mutasi demo (${mutasiTipe}) untuk ${target?.nama ?? mutasiBatchId} sebanyak ${mutasiQty} berhasil dicatat.`
+      );
+      setMutasiAlasan("");
+      return;
+    }
+
     void runAction(async () => {
       const res = await stokApi.mutasi({
         batchId: mutasiBatchId,
@@ -227,8 +328,17 @@ export function OperationsPage() {
   };
 
   const handleBulkDispose = () => {
+    clearFeedback();
     if (selectedExpiredIds.length === 0) {
-      setErrorMsg("Pilih minimal satu batch kedaluwarsa untuk dibuang.");
+      setErrorMsg("Centang minimal satu batch untuk dibuang.");
+      return;
+    }
+    if (isDemoMode) {
+      const count = selectedExpiredIds.length;
+      setSelectedExpiredIds([]);
+      setSuccessMsg(
+        `${count} batch demo ditandai dibuang. Masuk akun untuk menyimpan mutasi ke database live.`
+      );
       return;
     }
     void runAction(async () => {
@@ -243,6 +353,24 @@ export function OperationsPage() {
 
   /* --- Tab 2 Handlers --- */
   const handleGenerateSaran = () => {
+    clearFeedback();
+    if (isDemoMode) {
+      const candidates = recipes
+        .filter((r) => r.prioritasAntiLimbah)
+        .slice(0, 5)
+        .map((r, i) => ({
+          menuId: r.id,
+          nama: r.nama,
+          targetPorsi: r.porsiTarget,
+          skor: 95 - i * 4,
+        }));
+      setSaranResult(candidates);
+      setSaranLimbahRp(285000);
+      setSuccessMsg(
+        "Simulasi saran menu anti-limbah (Mode Demo) selesai dihitung dari bahan kritis."
+      );
+      return;
+    }
     void runAction(async () => {
       const res = await menuHarianApi.saran({
         tanggal: mhTanggal,
@@ -261,12 +389,20 @@ export function OperationsPage() {
   };
 
   const handleSaveMenuHarian = () => {
+    clearFeedback();
     const items = saranResult.map((s) => ({
       menuId: s.menuId,
       targetPorsi: s.targetPorsi,
     }));
     if (items.length === 0) {
-      setErrorMsg("Jalankan simulasi saran menu terlebih dahulu.");
+      setErrorMsg("Klik tombol Hitung Saran FEFO terlebih dahulu.");
+      return;
+    }
+    if (isDemoMode) {
+      decidePublishGate("menunggu");
+      setSuccessMsg(
+        `Menu harian demo (${items.length} menu) disimpan untuk ${mhTanggal}.`
+      );
       return;
     }
     void runAction(async () => {
@@ -290,12 +426,8 @@ export function OperationsPage() {
 
   const handleSubmitRealisasi = (e: FormEvent) => {
     e.preventDefault();
-    const mh = liveDashboard?.menuHariIni;
-    if (!mh?.id || !mh.items || mh.items.length === 0) {
-      setErrorMsg("Belum ada menu harian aktif untuk dicatat realisasinya.");
-      return;
-    }
-    const items = mh.items
+    clearFeedback();
+    const items = dailyMenuItems
       .map((item) => ({
         menuId: item.menuId,
         porsiTerjual: Number(realisasiPorsi[item.menuId] ?? item.targetPorsi),
@@ -307,6 +439,20 @@ export function OperationsPage() {
       return;
     }
 
+    if (isDemoMode) {
+      const totalPorsi = items.reduce((sum, i) => sum + i.porsiTerjual, 0);
+      setSuccessMsg(
+        `Realisasi demo (${totalPorsi} porsi terjual dari ${items.length} menu) dicatat. Pemotongan batch FEFO live aktif saat login.`
+      );
+      return;
+    }
+
+    const mh = liveDashboard?.menuHariIni;
+    if (!mh?.id) {
+      setErrorMsg("Simpan menu harian terlebih dahulu sebelum mencatat realisasi.");
+      return;
+    }
+
     void runAction(async () => {
       await menuHarianApi.realisasi(mh.id!, { items, allowPartial });
       await syncFromBackend();
@@ -315,13 +461,31 @@ export function OperationsPage() {
 
   const handleCreateKonten = (e: FormEvent) => {
     e.preventDefault();
+    clearFeedback();
+    if (!kontenTeks.trim()) {
+      setErrorMsg("Isi teks promosi menu harian terlebih dahulu.");
+      return;
+    }
+
+    if (isDemoMode) {
+      const demoKonten: KontenMenuDto = {
+        id: `demo-konten-${Date.now()}`,
+        kanal: kontenKanal,
+        gaya: kontenGaya,
+        teks: kontenTeks.trim(),
+        teksSiapSalin: kontenTeks.trim(),
+        status: "disetujui (demo)",
+      };
+      setLastKonten(demoKonten);
+      setSuccessMsg(
+        "Draf konten demo dibuat. Klik Publikasi untuk menayangkannya ke halaman Menu Publik."
+      );
+      return;
+    }
+
     const mhId = liveDashboard?.menuHariIni?.id;
     if (!mhId) {
       setErrorMsg("Buat menu harian terlebih dahulu sebelum menyusun konten.");
-      return;
-    }
-    if (!kontenTeks.trim()) {
-      setErrorMsg("Isi teks promosi menu harian terlebih dahulu.");
       return;
     }
     void runAction(async () => {
@@ -336,7 +500,12 @@ export function OperationsPage() {
   };
 
   const handleAjukanKontenApproval = () => {
+    clearFeedback();
     if (!lastKonten?.id) return;
+    if (isDemoMode) {
+      setSuccessMsg("Konten demo diajukan ke Gerbang 3 Approval Pemilik.");
+      return;
+    }
     void runAction(async () => {
       await kontenMenuApi.ajukanApproval(lastKonten.id);
       await syncFromBackend();
@@ -344,7 +513,26 @@ export function OperationsPage() {
   };
 
   const handlePublikasiKonten = () => {
+    clearFeedback();
     if (!lastKonten?.id) return;
+    if (isDemoMode) {
+      setPublishedKonten({
+        kontenId: lastKonten.id,
+        kanal: kontenKanal,
+        teksSiapSalin: lastKonten.teksSiapSalin ?? lastKonten.teks,
+        waktuPublikasi:
+          new Intl.DateTimeFormat("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+          }).format(new Date()) + " WIB",
+        terbitConfirmed: false,
+      });
+      decidePublishGate("disetujui");
+      setSuccessMsg(
+        "Teks siaran demo berhasil dipublikasikan! Cek hasilnya di halaman Menu Publik."
+      );
+      return;
+    }
     void runAction(async () => {
       const res = await kontenMenuApi.publikasi(lastKonten.id);
       setLastKonten(res);
@@ -353,10 +541,11 @@ export function OperationsPage() {
         menuHarianId: liveDashboard?.menuHariIni?.id,
         kanal: res.kanal ?? kontenKanal,
         teksSiapSalin: res.teksSiapSalin ?? res.teks,
-        waktuPublikasi: new Intl.DateTimeFormat("id-ID", {
-          hour: "2-digit",
-          minute: "2-digit",
-        }).format(new Date()) + " WIB",
+        waktuPublikasi:
+          new Intl.DateTimeFormat("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+          }).format(new Date()) + " WIB",
         terbitConfirmed: false,
       });
     }, "Konten dipublikasikan dan teksSiapSalin disinkronkan ke Menu Publik.");
@@ -364,6 +553,39 @@ export function OperationsPage() {
 
   /* --- Tab 3 Handlers --- */
   const handleHitungRestock = () => {
+    clearFeedback();
+    if (isDemoMode) {
+      const shortages = ingredients
+        .filter((i) => i.stok < i.stokMinimum)
+        .map((i) => ({
+          bahanId: i.id,
+          namaBahan: i.nama,
+          kurangQty: Number((i.stokMinimum - i.stok).toFixed(2)),
+          satuanDasar: "gram" as BaseUnit,
+        }));
+      const options = suppliers.map((s) => {
+        const totals = calculateSupplierTotal(s);
+        return {
+          supplierId: s.id,
+          supplierNama: s.nama,
+          totalRp: totals.total,
+          biayaKirim: totals.ongkir,
+          recommended: false,
+        };
+      });
+      if (options.length > 0) {
+        const minTotal = Math.min(...options.map((o) => o.totalRp));
+        options.forEach((o) => {
+          if (o.totalRp === minTotal) o.recommended = true;
+        });
+      }
+      setRestockResult({ shortages, options });
+      setSuccessMsg(
+        `Simulasi Restock (Mode Demo): ditemukan ${shortages.length} bahan di bawah stok minimum dan ${options.length} opsi supplier.`
+      );
+      return;
+    }
+
     const mhId = liveDashboard?.menuHariIni?.id;
     if (!mhId) {
       setErrorMsg("Menu harian hari ini belum dibuat.");
@@ -380,8 +602,17 @@ export function OperationsPage() {
 
   const handleCreatePoDraft = (e: FormEvent) => {
     e.preventDefault();
+    clearFeedback();
     if (!poSupplierId || !poBahanId) {
-      setErrorMsg("Pilih supplier dan bahan untuk membuat draf PO.");
+      setErrorMsg("Pilih supplier dan bahan terlebih dahulu.");
+      return;
+    }
+    if (isDemoMode) {
+      selectSupplierForPo(poSupplierId);
+      setActivePoId(`demo-po-${Date.now()}`);
+      setSuccessMsg(
+        "Draf PO demo dibuat dan disinkronkan ke Gerbang 1 Dashboard."
+      );
       return;
     }
     void runAction(async () => {
@@ -406,7 +637,39 @@ export function OperationsPage() {
   /* --- Tab 4 Handlers --- */
   const handleCreateBahan = (e: FormEvent) => {
     e.preventDefault();
-    if (!newBahanNama.trim()) return;
+    clearFeedback();
+    if (!newBahanNama.trim()) {
+      setErrorMsg("Nama bahan baru wajib diisi.");
+      return;
+    }
+    if (isDemoMode) {
+      addIngredient({
+        nama: newBahanNama.trim(),
+        kategori:
+          newBahanKategori === "Sayuran" ||
+          newBahanKategori === "Bumbu" ||
+          newBahanKategori === "Pokok"
+            ? newBahanKategori
+            : "Protein",
+        stok: Number(newBahanMin) || 1,
+        satuan: newBahanUnit,
+        stokMinimum: Number(newBahanMin) || 1,
+        sisaHari: Number(newBahanUmur) || 3,
+        statusKedaluwarsa:
+          (Number(newBahanUmur) || 3) <= 1
+            ? "kritis"
+            : (Number(newBahanUmur) || 3) <= 3
+              ? "segera"
+              : "aman",
+        hargaPerSatuan: 15000,
+        sumberInput: "Manual",
+      });
+      setNewBahanNama("");
+      setSuccessMsg(
+        "Bahan baru ditambahkan ke stok demo dan langsung muncul di Dashboard."
+      );
+      return;
+    }
     void runAction(async () => {
       await bahanApi.create({
         nama: newBahanNama.trim(),
@@ -422,7 +685,18 @@ export function OperationsPage() {
 
   const handleCreateMenu = (e: FormEvent) => {
     e.preventDefault();
-    if (!newMenuNama.trim()) return;
+    clearFeedback();
+    if (!newMenuNama.trim()) {
+      setErrorMsg("Nama menu baru wajib diisi.");
+      return;
+    }
+    if (isDemoMode) {
+      setSuccessMsg(
+        `Menu "${newMenuNama.trim()}" (${formatRupiah(Number(newMenuHarga) || 10000)}) siap disimpan. Masuk sebagai Pemilik untuk menyimpan permanen ke API live.`
+      );
+      setNewMenuNama("");
+      return;
+    }
     void runAction(async () => {
       await menuApi.create({
         nama: newMenuNama.trim(),
@@ -437,7 +711,19 @@ export function OperationsPage() {
 
   const handleCreateSupplier = (e: FormEvent) => {
     e.preventDefault();
-    if (!newSupNama.trim()) return;
+    clearFeedback();
+    if (!newSupNama.trim()) {
+      setErrorMsg("Nama supplier baru wajib diisi.");
+      return;
+    }
+    if (isDemoMode) {
+      setSuccessMsg(
+        `Supplier "${newSupNama.trim()}" siap disimpan. Masuk sebagai Pemilik untuk menyimpan permanen ke API live.`
+      );
+      setNewSupNama("");
+      setNewSupWa("");
+      return;
+    }
     void runAction(async () => {
       await supplierApi.create({
         nama: newSupNama.trim(),
@@ -455,6 +741,18 @@ export function OperationsPage() {
   /* --- Tab 5 Handlers --- */
   const handleSavePengaturan = (e: FormEvent) => {
     e.preventDefault();
+    clearFeedback();
+    if (isDemoMode) {
+      try {
+        JSON.parse(pengaturanJson);
+        setSuccessMsg(
+          "Format JSON pengaturan valid (Mode Demo). Masuk sebagai Pemilik untuk PATCH /api/v1/pengaturan."
+        );
+      } catch {
+        setErrorMsg("Format JSON pengaturan tidak valid.");
+      }
+      return;
+    }
     void runAction(async () => {
       const parsed = JSON.parse(pengaturanJson) as Record<string, unknown>;
       const updated = await pengaturanApi.update(parsed);
@@ -464,6 +762,13 @@ export function OperationsPage() {
 
   const handleCreateStaff = (e: FormEvent) => {
     e.preventDefault();
+    clearFeedback();
+    if (isDemoMode) {
+      setErrorMsg(
+        "Pembuatan akun staf (POST /api/v1/auth/users) memerlukan login akun Pemilik."
+      );
+      return;
+    }
     void runAction(async () => {
       await authApi.createUser({
         nama: staffNama.trim(),
@@ -506,12 +811,15 @@ export function OperationsPage() {
                 Operasional &amp; Master Data ·{" "}
                 {isAuthenticated && user
                   ? `${user.nama} (${user.peran})`
-                  : "Mode Demo (Perlu Login untuk Mutasi Live)"}
+                  : "Mode Demo Interaktif"}
               </span>
             </span>
           </div>
 
-          <nav aria-label="Navigasi Operasional" className="flex flex-wrap items-center gap-2">
+          <nav
+            aria-label="Navigasi Operasional"
+            className="flex flex-wrap items-center gap-2"
+          >
             <Link
               to="/dashboard"
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-4 text-[13px] font-semibold text-mint-ink hover:bg-mint-subtle"
@@ -553,25 +861,41 @@ export function OperationsPage() {
           </nav>
         </header>
 
-        {/* Auth Guard Notice when unauthenticated */}
-        {!isAuthenticated && (
+        {/* Contextual Mode / Role Banner */}
+        {isDemoMode ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-tl-[8px] rounded-tr-[32px] rounded-br-[32px] rounded-bl-[32px] border border-mint-ink bg-mint-card p-4 text-[13px]">
-            <div className="flex items-center gap-2 font-medium text-mint-ink">
-              <Lock size={18} weight="bold" aria-hidden="true" />
-              <span>
-                Anda sedang melihat halaman Operasional tanpa login. Masuk
-                dengan akun Pemilik atau Staf untuk menjalankan seluruh 66
-                endpoint live backend.
-              </span>
-            </div>
+            <span className="font-medium text-mint-ink">
+              Mode Demo Interaktif aktif: semua tombol bisa dicoba langsung
+              memakai data warung demo. Masuk akun Pemilik untuk menyimpan ke
+              database API live.
+            </span>
             <Link
               to="/login"
               className="inline-flex min-h-[40px] items-center rounded-full border border-mint-ink bg-spring-mint px-4 text-[13px] font-semibold text-mint-ink"
             >
-              Masuk Sekarang
+              Masuk Akun Live
             </Link>
           </div>
-        )}
+        ) : !isOwner ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-tl-[8px] rounded-tr-[32px] rounded-br-[32px] rounded-bl-[32px] border border-mint-ink bg-mint-card p-4 text-[13px]">
+            <div className="flex items-center gap-2 font-medium text-mint-ink">
+              <Lock size={18} weight="bold" aria-hidden="true" />
+              <span>
+                Anda login sebagai <strong>Staf</strong> (pendaftar baru setelah
+                Pemilik pertama otomatis jadi Staf). Staf dapat mencatat Mutasi
+                Stok &amp; Realisasi; tombol Master Data, PO, dan Audit khusus
+                Pemilik.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="min-h-[40px] rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark"
+            >
+              Keluar ke Mode Demo
+            </button>
+          </div>
+        ) : null}
 
         {/* Tab Bar */}
         <div
@@ -659,13 +983,14 @@ export function OperationsPage() {
                       Daftar Batch Aktif (Urutan FEFO)
                     </h1>
                     <p className="text-[12px] text-mint-muted">
-                      Data dari GET /api/v1/stok/batch. Centang batch kedaluwarsa
-                      untuk pembuangan massal.
+                      {isDemoMode
+                        ? "Menampilkan stok demo. Centang item lalu klik Buang Terpilih."
+                        : "Data live GET /api/v1/stok/batch. Centang batch kedaluwarsa untuk buang massal."}
                     </p>
                   </div>
                   <button
                     type="button"
-                    disabled={busy || !isAuthenticated || selectedExpiredIds.length === 0}
+                    disabled={busy || selectedExpiredIds.length === 0}
                     onClick={handleBulkDispose}
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark disabled:opacity-45"
                   >
@@ -674,58 +999,48 @@ export function OperationsPage() {
                   </button>
                 </div>
 
-                {liveBatches.length === 0 ? (
-                  <div className="rounded-[18px] border border-mint-outline bg-mint-subtle p-6 text-center text-[13px] text-mint-muted">
-                    {dataSource === "live"
-                      ? "Belum ada batch stok aktif di server."
-                      : "Masuk akun untuk melihat dan mengelola batch FEFO live."}
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-2">
-                    {liveBatches.map((b) => {
-                      const sisaHari = daysUntilExpiry(b.tglKedaluwarsa);
-                      const checked = selectedExpiredIds.includes(b.id);
-                      return (
-                        <div
-                          key={b.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-mint-outline bg-mint-subtle px-3.5 py-2.5 text-[13px]"
-                        >
-                          <label className="flex items-center gap-2.5">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) =>
-                                setSelectedExpiredIds((prev) =>
-                                  e.target.checked
-                                    ? [...prev, b.id]
-                                    : prev.filter((id) => id !== b.id)
-                                )
-                              }
-                            />
-                            <span className="font-semibold text-mint-ink">
-                              {b.bahanNama ?? b.namaBahan ?? b.bahanId}
-                            </span>
-                          </label>
-                          <div className="flex items-center gap-2 text-[12px] tabular-nums">
-                            <span className="rounded-full bg-mint-card px-2.5 py-0.5 font-bold text-mint-ink">
-                              {b.qtyTersisa ?? b.qtySisa ?? 0}{" "}
-                              {b.satuanDasar ?? "gram"}
-                            </span>
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 font-bold ${
-                                sisaHari <= 1
-                                  ? "bg-spring-mint text-mint-ink"
-                                  : "border border-mint-outline bg-mint-card text-mint-muted"
-                              }`}
-                            >
-                              Exp: {b.tglKedaluwarsa?.slice(0, 10) ?? "-"} ({sisaHari}h)
-                            </span>
-                          </div>
+                <div className="flex max-h-[420px] flex-col gap-2 overflow-y-auto pr-1">
+                  {batchOptions.map((b) => {
+                    const checked = selectedExpiredIds.includes(b.id);
+                    return (
+                      <div
+                        key={b.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-mint-outline bg-mint-subtle px-3.5 py-2.5 text-[13px]"
+                      >
+                        <label className="flex items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setSelectedExpiredIds((prev) =>
+                                e.target.checked
+                                  ? [...prev, b.id]
+                                  : prev.filter((id) => id !== b.id)
+                              )
+                            }
+                          />
+                          <span className="font-semibold text-mint-ink">
+                            {b.nama}
+                          </span>
+                        </label>
+                        <div className="flex items-center gap-2 text-[12px] tabular-nums">
+                          <span className="rounded-full bg-mint-card px-2.5 py-0.5 font-bold text-mint-ink">
+                            {b.qtyLabel}
+                          </span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 font-bold ${
+                              b.kritis
+                                ? "bg-spring-mint text-mint-ink"
+                                : "border border-mint-outline bg-mint-card text-mint-muted"
+                            }`}
+                          >
+                            {b.expLabel}
+                          </span>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+                      </div>
+                    );
+                  })}
+                </div>
               </section>
 
               <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-5">
@@ -734,15 +1049,20 @@ export function OperationsPage() {
                     Catat Mutasi Stok (POST /stok/mutasi)
                   </h2>
                   <p className="text-[12px] text-mint-muted">
-                    Tipe koreksi wajib menyertakan alasan. Mutasi di atas Rp
-                    100.000 memicu peringatan pemilik.
+                    Pilih bahan, tentukan tipe pakai/buang/koreksi, lalu simpan.
                   </p>
                 </div>
 
-                <form onSubmit={handleMutasiSubmit} className="flex flex-col gap-3">
+                <form
+                  onSubmit={handleMutasiSubmit}
+                  className="flex flex-col gap-3"
+                >
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="mutasi-batch" className="text-[12px] font-semibold">
-                      Pilih Batch Stok
+                    <label
+                      htmlFor="mutasi-batch"
+                      className="text-[12px] font-semibold"
+                    >
+                      Pilih Batch / Bahan Stok
                     </label>
                     <select
                       id="mutasi-batch"
@@ -751,11 +1071,9 @@ export function OperationsPage() {
                       className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
                     >
                       <option value="">Pilih batch aktif</option>
-                      {liveBatches.map((b) => (
+                      {batchOptions.map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.bahanNama ?? b.namaBahan ?? b.id} (sisa{" "}
-                          {b.qtyTersisa ?? b.qtySisa ?? 0}{" "}
-                          {b.satuanDasar ?? "gram"})
+                          {b.nama} ({b.qtyLabel})
                         </option>
                       ))}
                     </select>
@@ -763,7 +1081,10 @@ export function OperationsPage() {
 
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="flex flex-col gap-1">
-                      <label htmlFor="mutasi-tipe" className="text-[12px] font-semibold">
+                      <label
+                        htmlFor="mutasi-tipe"
+                        className="text-[12px] font-semibold"
+                      >
                         Tipe Mutasi
                       </label>
                       <select
@@ -780,8 +1101,11 @@ export function OperationsPage() {
                       </select>
                     </div>
                     <div className="flex flex-col gap-1">
-                      <label htmlFor="mutasi-qty" className="text-[12px] font-semibold">
-                        Jumlah (satuan dasar)
+                      <label
+                        htmlFor="mutasi-qty"
+                        className="text-[12px] font-semibold"
+                      >
+                        Jumlah
                       </label>
                       <input
                         id="mutasi-qty"
@@ -796,8 +1120,12 @@ export function OperationsPage() {
                   </div>
 
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="mutasi-alasan" className="text-[12px] font-semibold">
-                      Alasan {mutasiTipe === "koreksi" ? "(Wajib)" : "(Opsional)"}
+                    <label
+                      htmlFor="mutasi-alasan"
+                      className="text-[12px] font-semibold"
+                    >
+                      Alasan{" "}
+                      {mutasiTipe === "koreksi" ? "(Wajib)" : "(Opsional)"}
                     </label>
                     <input
                       id="mutasi-alasan"
@@ -811,7 +1139,7 @@ export function OperationsPage() {
 
                   <button
                     type="submit"
-                    disabled={busy || !isAuthenticated}
+                    disabled={busy}
                     className="min-h-[44px] rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark disabled:opacity-50"
                   >
                     {busy ? "Menyimpan..." : "Simpan Mutasi Stok"}
@@ -831,7 +1159,10 @@ export function OperationsPage() {
 
                 <div className="flex flex-wrap items-end gap-2.5">
                   <div className="flex flex-1 flex-col gap-1">
-                    <label htmlFor="mh-tgl" className="text-[12px] font-semibold">
+                    <label
+                      htmlFor="mh-tgl"
+                      className="text-[12px] font-semibold"
+                    >
                       Tanggal Menu
                     </label>
                     <input
@@ -844,7 +1175,7 @@ export function OperationsPage() {
                   </div>
                   <button
                     type="button"
-                    disabled={busy || !isAuthenticated}
+                    disabled={busy}
                     onClick={handleGenerateSaran}
                     className="min-h-[42px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
                   >
@@ -887,11 +1218,11 @@ export function OperationsPage() {
                     ))}
                     <button
                       type="button"
-                      disabled={busy || !isOwner}
+                      disabled={busy || !canUseOwnerControls}
                       onClick={handleSaveMenuHarian}
                       className="min-h-[44px] rounded-[36px] border border-mint-ink bg-spring-mint px-5 text-[14px] font-semibold text-mint-ink disabled:opacity-50"
                     >
-                      {isOwner
+                      {canUseOwnerControls
                         ? "Simpan sebagai Menu Harian"
                         : "Khusus Pemilik untuk Simpan Menu"}
                     </button>
@@ -903,58 +1234,54 @@ export function OperationsPage() {
                   <h2 className="font-display text-[17px] font-bold text-mint-ink">
                     Catat Realisasi Penjualan (Potong Stok FEFO)
                   </h2>
-                  {liveDashboard?.menuHariIni?.items?.length ? (
-                    <form
-                      onSubmit={handleSubmitRealisasi}
-                      className="mt-2.5 flex flex-col gap-2.5"
-                    >
-                      {liveDashboard.menuHariIni.items.map((item) => (
-                        <div
-                          key={item.menuId}
-                          className="flex items-center justify-between gap-2 rounded-[14px] border border-mint-outline bg-mint-subtle px-3 py-2 text-[13px]"
-                        >
-                          <span className="font-medium text-mint-ink">
-                            {item.nama} (target {item.targetPorsi})
-                          </span>
-                          <input
-                            aria-label={`Porsi terjual ${item.nama}`}
-                            type="number"
-                            min={0}
-                            value={
-                              realisasiPorsi[item.menuId] ??
-                              String(item.targetPorsi)
-                            }
-                            onChange={(e) =>
-                              setRealisasiPorsi((prev) => ({
-                                ...prev,
-                                [item.menuId]: e.target.value,
-                              }))
-                            }
-                            className="w-20 rounded-[10px] border border-mint-outline bg-mint-card px-2 py-1 text-right tabular-nums"
-                          />
-                        </div>
-                      ))}
-                      <label className="inline-flex items-center gap-2 text-[12px] font-medium">
-                        <input
-                          type="checkbox"
-                          checked={allowPartial}
-                          onChange={(e) => setAllowPartial(e.target.checked)}
-                        />
-                        <span>Izinkan potong parsial jika sebagian bahan kurang</span>
-                      </label>
-                      <button
-                        type="submit"
-                        disabled={busy || !isAuthenticated}
-                        className="min-h-[42px] rounded-[28px] bg-mint-ink px-5 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
+                  <form
+                    onSubmit={handleSubmitRealisasi}
+                    className="mt-2.5 flex flex-col gap-2.5"
+                  >
+                    {dailyMenuItems.map((item) => (
+                      <div
+                        key={item.menuId}
+                        className="flex items-center justify-between gap-2 rounded-[14px] border border-mint-outline bg-mint-subtle px-3 py-2 text-[13px]"
                       >
-                        Catat Realisasi Penjualan
-                      </button>
-                    </form>
-                  ) : (
-                    <p className="mt-1 text-[12px] text-mint-muted">
-                      Belum ada menu harian aktif hari ini.
-                    </p>
-                  )}
+                        <span className="font-medium text-mint-ink">
+                          {item.nama} (target {item.targetPorsi})
+                        </span>
+                        <input
+                          aria-label={`Porsi terjual ${item.nama}`}
+                          type="number"
+                          min={0}
+                          value={
+                            realisasiPorsi[item.menuId] ??
+                            String(item.targetPorsi)
+                          }
+                          onChange={(e) =>
+                            setRealisasiPorsi((prev) => ({
+                              ...prev,
+                              [item.menuId]: e.target.value,
+                            }))
+                          }
+                          className="w-20 rounded-[10px] border border-mint-outline bg-mint-card px-2 py-1 text-right tabular-nums"
+                        />
+                      </div>
+                    ))}
+                    <label className="inline-flex items-center gap-2 text-[12px] font-medium">
+                      <input
+                        type="checkbox"
+                        checked={allowPartial}
+                        onChange={(e) => setAllowPartial(e.target.checked)}
+                      />
+                      <span>
+                        Izinkan potong parsial jika sebagian bahan kurang
+                      </span>
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="min-h-[42px] rounded-[28px] bg-mint-ink px-5 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
+                    >
+                      Catat Realisasi Penjualan
+                    </button>
+                  </form>
                 </div>
               </section>
 
@@ -965,15 +1292,20 @@ export function OperationsPage() {
                     Konten Menu WA &amp; Story (HITL Publikasi)
                   </h2>
                   <p className="text-[12px] text-mint-muted">
-                    Backend memvalidasi nama menu, harga, dan klaim sebelum
-                    diajukan ke approval pemilik.
+                    Susun draf siaran lalu publikasikan ke halaman Menu Publik.
                   </p>
                 </div>
 
-                <form onSubmit={handleCreateKonten} className="flex flex-col gap-3">
+                <form
+                  onSubmit={handleCreateKonten}
+                  className="flex flex-col gap-3"
+                >
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="flex flex-col gap-1">
-                      <label htmlFor="konten-kanal" className="text-[12px] font-semibold">
+                      <label
+                        htmlFor="konten-kanal"
+                        className="text-[12px] font-semibold"
+                      >
                         Kanal Siaran
                       </label>
                       <select
@@ -989,7 +1321,10 @@ export function OperationsPage() {
                       </select>
                     </div>
                     <div className="flex flex-col gap-1">
-                      <label htmlFor="konten-gaya" className="text-[12px] font-semibold">
+                      <label
+                        htmlFor="konten-gaya"
+                        className="text-[12px] font-semibold"
+                      >
                         Gaya Bahasa
                       </label>
                       <input
@@ -1003,7 +1338,10 @@ export function OperationsPage() {
                   </div>
 
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="konten-teks" className="text-[12px] font-semibold">
+                    <label
+                      htmlFor="konten-teks"
+                      className="text-[12px] font-semibold"
+                    >
                       Teks Siaran Menu Hari Ini
                     </label>
                     <textarea
@@ -1011,14 +1349,13 @@ export function OperationsPage() {
                       rows={5}
                       value={kontenTeks}
                       onChange={(e) => setKontenTeks(e.target.value)}
-                      placeholder="Tulis teks promosi yang mencantumkan nama menu & harga sesuai menu hari ini..."
                       className="rounded-[12px] border border-mint-outline bg-mint-card p-3 text-[13px]"
                     />
                   </div>
 
                   <button
                     type="submit"
-                    disabled={busy || !isOwner}
+                    disabled={busy || !canUseOwnerControls}
                     className="min-h-[44px] rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark disabled:opacity-50"
                   >
                     Buat &amp; Validasi Draf Konten
@@ -1029,7 +1366,7 @@ export function OperationsPage() {
                   <div className="flex flex-col gap-2.5 rounded-[18px] border border-mint-outline bg-mint-subtle p-4 text-[13px]">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-mint-ink">
-                        ID Konten: {lastKonten.id.slice(0, 8)}
+                        ID Konten: {lastKonten.id.slice(0, 12)}
                       </span>
                       <span className="rounded-full bg-mint-card px-2.5 py-0.5 text-[11px] font-bold">
                         {lastKonten.status ?? "draft"}
@@ -1059,11 +1396,11 @@ export function OperationsPage() {
                       </button>
                       <button
                         type="button"
-                        disabled={busy || !isOwner}
+                        disabled={busy || !canUseOwnerControls}
                         onClick={handlePublikasiKonten}
                         className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink disabled:opacity-45"
                       >
-                        Publikasi (Ambil Teks Siap Salin)
+                        Publikasi ke Menu Publik
                       </button>
                     </div>
                   </div>
@@ -1082,12 +1419,13 @@ export function OperationsPage() {
                       Kalkulasi Restock &amp; Perbandingan Supplier
                     </h1>
                     <p className="text-[12px] text-mint-muted">
-                      POST /api/v1/restock/hitung dari menu harian aktif.
+                      Cek bahan di bawah stok minimum dan bandingkan harga
+                      supplier.
                     </p>
                   </div>
                   <button
                     type="button"
-                    disabled={busy || !isAuthenticated}
+                    disabled={busy}
                     onClick={handleHitungRestock}
                     className="min-h-[42px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
                   >
@@ -1098,8 +1436,7 @@ export function OperationsPage() {
                 {!restockResult ? (
                   <p className="rounded-[16px] border border-mint-outline bg-mint-subtle p-4 text-[13px] text-mint-muted">
                     Klik &ldquo;Hitung Restock&rdquo; untuk mengecek kekurangan
-                    bahan dan membandingkan opsi supplier (Termurah per Item vs
-                    Satu Supplier).
+                    bahan dan membandingkan opsi supplier.
                   </p>
                 ) : (
                   <div className="flex flex-col gap-3 text-[13px]">
@@ -1117,8 +1454,7 @@ export function OperationsPage() {
                               {s.namaBahan ?? s.bahanNama ?? s.bahanId}
                             </span>
                             <span className="font-bold tabular-nums">
-                              Kurang {s.kurangQty ?? s.qtyKurang ?? 0}{" "}
-                              {s.satuanDasar ?? "gram"}
+                              Kurang {s.kurangQty ?? s.qtyKurang ?? 0}
                             </span>
                           </div>
                         ))}
@@ -1170,10 +1506,16 @@ export function OperationsPage() {
                   Buat &amp; Kelola Pesanan (PO Supplier)
                 </h2>
 
-                <form onSubmit={handleCreatePoDraft} className="flex flex-col gap-3">
+                <form
+                  onSubmit={handleCreatePoDraft}
+                  className="flex flex-col gap-3"
+                >
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div className="flex flex-col gap-1">
-                      <label htmlFor="po-sup" className="text-[12px] font-semibold">
+                      <label
+                        htmlFor="po-sup"
+                        className="text-[12px] font-semibold"
+                      >
                         Supplier
                       </label>
                       <select
@@ -1183,7 +1525,7 @@ export function OperationsPage() {
                         className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
                       >
                         <option value="">Pilih supplier</option>
-                        {liveSuppliers.map((s) => (
+                        {supplierOptions.map((s) => (
                           <option key={s.id} value={s.id}>
                             {s.nama}
                           </option>
@@ -1191,7 +1533,10 @@ export function OperationsPage() {
                       </select>
                     </div>
                     <div className="flex flex-col gap-1">
-                      <label htmlFor="po-bahan" className="text-[12px] font-semibold">
+                      <label
+                        htmlFor="po-bahan"
+                        className="text-[12px] font-semibold"
+                      >
                         Bahan
                       </label>
                       <select
@@ -1201,9 +1546,9 @@ export function OperationsPage() {
                         className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
                       >
                         <option value="">Pilih bahan</option>
-                        {liveBahan.map((b) => (
+                        {bahanOptions.map((b) => (
                           <option key={b.id} value={b.id}>
-                            {b.nama} ({b.satuanDasar})
+                            {b.nama} ({b.satuan})
                           </option>
                         ))}
                       </select>
@@ -1240,7 +1585,7 @@ export function OperationsPage() {
 
                   <button
                     type="submit"
-                    disabled={busy || !isOwner}
+                    disabled={busy || !canUseOwnerControls}
                     className="min-h-[44px] rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark disabled:opacity-50"
                   >
                     Buat Draf PO
@@ -1255,7 +1600,7 @@ export function OperationsPage() {
                       type="text"
                       value={activePoId}
                       onChange={(e) => setActivePoId(e.target.value)}
-                      placeholder="ID Pesanan (UUID)"
+                      placeholder="ID Pesanan (otomatis terisi saat Buat Draf)"
                       className="col-span-2 min-h-[40px] rounded-[10px] border border-mint-outline bg-mint-card px-3 font-mono text-[12px]"
                     />
                     <input
@@ -1275,27 +1620,37 @@ export function OperationsPage() {
                     <button
                       type="button"
                       disabled={busy || !activePoId}
-                      onClick={() =>
+                      onClick={() => {
+                        if (isDemoMode) {
+                          setSuccessMsg(
+                            "PO demo diajukan ke Gerbang 1 Approval Pemilik."
+                          );
+                          return;
+                        }
                         void runAction(async () => {
                           await pesananApi.ajukanApproval(activePoId, {
                             overrideMinOrder: true,
                           });
                           await syncFromBackend();
-                        }, "PO diajukan ke 3 Gerbang Approval Pemilik.")
-                      }
+                        }, "PO diajukan ke 3 Gerbang Approval Pemilik.");
+                      }}
                       className="min-h-[38px] rounded-full border border-mint-ink bg-mint-card px-3.5 text-[12px] font-semibold disabled:opacity-45"
                     >
                       Ajukan Approval
                     </button>
                     <button
                       type="button"
-                      disabled={busy || !activePoId || !isOwner}
-                      onClick={() =>
+                      disabled={busy || !activePoId || !canUseOwnerControls}
+                      onClick={() => {
+                        if (isDemoMode) {
+                          setSuccessMsg("PO demo ditandai terkirim ke supplier.");
+                          return;
+                        }
                         void runAction(async () => {
                           await pesananApi.kirim(activePoId);
                           await syncFromBackend();
-                        }, "PO berhasil dikirim ke supplier.")
-                      }
+                        }, "PO berhasil dikirim ke supplier.");
+                      }}
                       className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint px-3.5 text-[12px] font-semibold disabled:opacity-45"
                     >
                       Kirim PO (Pasca-ACC)
@@ -1303,25 +1658,36 @@ export function OperationsPage() {
                     <button
                       type="button"
                       disabled={busy || !activePoId}
-                      onClick={() =>
+                      onClick={() => {
+                        if (isDemoMode) {
+                          setSuccessMsg(
+                            "Penerimaan PO demo tercatat. Masuk akun untuk konfirmasi ke batch FEFO live."
+                          );
+                          return;
+                        }
                         void runAction(async () => {
                           await pesananApi.penerimaan(activePoId, {});
                           await syncFromBackend();
-                        }, "Penerimaan PO dicatat sebagai draf impor stok.")
-                      }
+                        }, "Penerimaan PO dicatat sebagai draf impor stok.");
+                      }}
                       className="min-h-[38px] rounded-full bg-mint-ink px-3.5 text-[12px] font-semibold text-mint-on-dark disabled:opacity-45"
                     >
                       Catat Penerimaan
                     </button>
                     <button
                       type="button"
-                      disabled={busy || !activePoId || !isOwner}
-                      onClick={() =>
+                      disabled={busy || !activePoId || !canUseOwnerControls}
+                      onClick={() => {
+                        if (isDemoMode) {
+                          setActivePoId("");
+                          setSuccessMsg("Draf PO demo dibatalkan.");
+                          return;
+                        }
                         void runAction(async () => {
                           await pesananApi.batal(activePoId);
                           await syncFromBackend();
-                        }, "Pesanan dibatalkan.")
-                      }
+                        }, "Pesanan dibatalkan.");
+                      }}
                       className="min-h-[38px] rounded-full border border-mint-outline bg-mint-card px-3.5 text-[12px] font-semibold text-mint-muted disabled:opacity-45"
                     >
                       Batalkan PO
@@ -1338,10 +1704,13 @@ export function OperationsPage() {
               {/* Master Bahan */}
               <section className="flex flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]">
                 <h1 className="font-display text-[19px] font-bold text-mint-ink">
-                  Master Bahan ({liveBahan.length})
+                  Master Bahan ({bahanOptions.length})
                 </h1>
 
-                <form onSubmit={handleCreateBahan} className="flex flex-col gap-2">
+                <form
+                  onSubmit={handleCreateBahan}
+                  className="flex flex-col gap-2"
+                >
                   <input
                     aria-label="Nama bahan baru"
                     type="text"
@@ -1393,7 +1762,7 @@ export function OperationsPage() {
                   </div>
                   <button
                     type="submit"
-                    disabled={busy || !isOwner}
+                    disabled={busy || !canUseOwnerControls}
                     className="min-h-[40px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
                   >
                     Tambah Bahan
@@ -1412,9 +1781,9 @@ export function OperationsPage() {
                     className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
                   >
                     <option value="">Pilih bahan</option>
-                    {liveBahan.map((b) => (
+                    {bahanOptions.map((b) => (
                       <option key={b.id} value={b.id}>
-                        {b.nama} (v{b.version})
+                        {b.nama} ({b.meta})
                       </option>
                     ))}
                   </select>
@@ -1429,16 +1798,28 @@ export function OperationsPage() {
                     />
                     <button
                       type="button"
-                      disabled={busy || !isOwner || !aliasBahanId || !aliasText.trim()}
-                      onClick={() =>
+                      disabled={
+                        busy ||
+                        !canUseOwnerControls ||
+                        !aliasBahanId ||
+                        !aliasText.trim()
+                      }
+                      onClick={() => {
+                        if (isDemoMode) {
+                          setSuccessMsg(
+                            `Alias "${aliasText.trim()}" dicatat (Mode Demo).`
+                          );
+                          setAliasText("");
+                          return;
+                        }
                         void runAction(async () => {
                           await bahanApi.addAlias(
                             aliasBahanId,
                             aliasText.trim()
                           );
                           setAliasText("");
-                        }, "Alias bahan ditambahkan.")
-                      }
+                        }, "Alias bahan ditambahkan.");
+                      }}
                       className="rounded-full border border-mint-ink px-3 text-[12px] font-semibold disabled:opacity-45"
                     >
                       +Alias
@@ -1463,16 +1844,22 @@ export function OperationsPage() {
                     />
                     <button
                       type="button"
-                      disabled={busy || !isOwner || !aliasBahanId}
-                      onClick={() =>
+                      disabled={busy || !canUseOwnerControls || !aliasBahanId}
+                      onClick={() => {
+                        if (isDemoMode) {
+                          setSuccessMsg(
+                            `Konversi 1 ${konvSatuan} = ${konvFaktor} satuan dasar dicatat (Mode Demo).`
+                          );
+                          return;
+                        }
                         void runAction(async () => {
                           await bahanApi.addKonversi(
                             aliasBahanId,
                             konvSatuan,
                             Number(konvFaktor) || 1
                           );
-                        }, "Konversi satuan disimpan.")
-                      }
+                        }, "Konversi satuan disimpan.");
+                      }}
                       className="rounded-full border border-mint-ink bg-spring-mint text-[12px] font-semibold disabled:opacity-45"
                     >
                       +Konversi
@@ -1484,10 +1871,13 @@ export function OperationsPage() {
               {/* Master Menu & Resep + HPP Snapshot */}
               <section className="flex flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]">
                 <h2 className="font-display text-[19px] font-bold text-mint-ink">
-                  Master Menu &amp; Resep ({liveMenus.length})
+                  Master Menu &amp; Resep ({menuOptions.length})
                 </h2>
 
-                <form onSubmit={handleCreateMenu} className="flex flex-col gap-2">
+                <form
+                  onSubmit={handleCreateMenu}
+                  className="flex flex-col gap-2"
+                >
                   <input
                     aria-label="Nama menu baru"
                     type="text"
@@ -1524,7 +1914,7 @@ export function OperationsPage() {
                   </div>
                   <button
                     type="submit"
-                    disabled={busy || !isOwner}
+                    disabled={busy || !canUseOwnerControls}
                     className="min-h-[40px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
                   >
                     Tambah Menu
@@ -1543,7 +1933,7 @@ export function OperationsPage() {
                     className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
                   >
                     <option value="">Pilih menu</option>
-                    {liveMenus.map((m) => (
+                    {menuOptions.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.nama} ({formatRupiah(m.hargaJual)})
                       </option>
@@ -1556,9 +1946,9 @@ export function OperationsPage() {
                     className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
                   >
                     <option value="">Pilih bahan</option>
-                    {liveBahan.map((b) => (
+                    {bahanOptions.map((b) => (
                       <option key={b.id} value={b.id}>
-                        {b.nama} ({b.satuanDasar})
+                        {b.nama} ({b.satuan})
                       </option>
                     ))}
                   </select>
@@ -1582,8 +1972,19 @@ export function OperationsPage() {
                     </select>
                     <button
                       type="button"
-                      disabled={busy || !isOwner || !resepMenuId || !resepBahanId}
-                      onClick={() =>
+                      disabled={
+                        busy ||
+                        !canUseOwnerControls ||
+                        !resepMenuId ||
+                        !resepBahanId
+                      }
+                      onClick={() => {
+                        if (isDemoMode) {
+                          setSuccessMsg(
+                            "Komposisi resep demo diperbarui. Masuk sebagai Pemilik untuk PATCH /api/v1/menu/:id/resep."
+                          );
+                          return;
+                        }
                         void runAction(async () => {
                           await menuApi.updateResep(resepMenuId, [
                             {
@@ -1593,8 +1994,8 @@ export function OperationsPage() {
                             },
                           ]);
                           await syncFromBackend();
-                        }, "Komposisi resep berhasil diperbarui.")
-                      }
+                        }, "Komposisi resep berhasil diperbarui.");
+                      }}
                       className="rounded-full border border-mint-ink bg-spring-mint text-[12px] font-semibold disabled:opacity-45"
                     >
                       Simpan
@@ -1614,7 +2015,9 @@ export function OperationsPage() {
                           key={s.id}
                           className="flex justify-between rounded-[10px] bg-mint-subtle px-2.5 py-1"
                         >
-                          <span className="truncate">{s.menuNama ?? s.menuId}</span>
+                          <span className="truncate">
+                            {s.menuNama ?? s.menuId}
+                          </span>
                           <span className="font-bold tabular-nums">
                             {formatRupiah(s.hppPerPorsi)}
                           </span>
@@ -1628,10 +2031,13 @@ export function OperationsPage() {
               {/* Master Supplier */}
               <section className="flex flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]">
                 <h2 className="font-display text-[19px] font-bold text-mint-ink">
-                  Master Supplier ({liveSuppliers.length})
+                  Master Supplier ({supplierOptions.length})
                 </h2>
 
-                <form onSubmit={handleCreateSupplier} className="flex flex-col gap-2">
+                <form
+                  onSubmit={handleCreateSupplier}
+                  className="flex flex-col gap-2"
+                >
                   <input
                     aria-label="Nama supplier baru"
                     type="text"
@@ -1677,7 +2083,7 @@ export function OperationsPage() {
                   </div>
                   <button
                     type="submit"
-                    disabled={busy || !isOwner}
+                    disabled={busy || !canUseOwnerControls}
                     className="min-h-[40px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
                   >
                     Tambah Supplier
@@ -1696,7 +2102,7 @@ export function OperationsPage() {
                     className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
                   >
                     <option value="">Pilih supplier</option>
-                    {liveSuppliers.map((s) => (
+                    {supplierOptions.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.nama}
                       </option>
@@ -1709,7 +2115,7 @@ export function OperationsPage() {
                     className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
                   >
                     <option value="">Pilih bahan</option>
-                    {liveBahan.map((b) => (
+                    {bahanOptions.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.nama}
                       </option>
@@ -1743,18 +2149,30 @@ export function OperationsPage() {
                   </div>
                   <button
                     type="button"
-                    disabled={busy || !isOwner || !supHargaSupId || !supHargaBahanId}
-                    onClick={() =>
+                    disabled={
+                      busy ||
+                      !canUseOwnerControls ||
+                      !supHargaSupId ||
+                      !supHargaBahanId
+                    }
+                    onClick={() => {
+                      if (isDemoMode) {
+                        setSuccessMsg(
+                          "Harga bahan supplier dicatat (Mode Demo)."
+                        );
+                        return;
+                      }
                       void runAction(async () => {
                         await supplierApi.addHarga(supHargaSupId, {
                           bahanId: supHargaBahanId,
                           harga: Number(supHargaNominal) || 0,
                           satuanKemasan: supHargaKemasan,
-                          isiKemasanSatuanDasar: Number(supHargaIsiDasar) || 1000,
+                          isiKemasanSatuanDasar:
+                            Number(supHargaIsiDasar) || 1000,
                         });
                         await syncFromBackend();
-                      }, "Harga supplier berhasil dicatat.")
-                    }
+                      }, "Harga supplier berhasil dicatat.");
+                    }}
                     className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint text-[12px] font-semibold disabled:opacity-45"
                   >
                     Simpan Harga Supplier
@@ -1780,8 +2198,14 @@ export function OperationsPage() {
                   )}
                 </div>
 
-                <form onSubmit={handleSavePengaturan} className="flex flex-col gap-2.5">
-                  <label htmlFor="pengaturan-json" className="text-[12px] font-semibold">
+                <form
+                  onSubmit={handleSavePengaturan}
+                  className="flex flex-col gap-2.5"
+                >
+                  <label
+                    htmlFor="pengaturan-json"
+                    className="text-[12px] font-semibold"
+                  >
                     Konfigurasi JSON (GET/PATCH /api/v1/pengaturan)
                   </label>
                   <textarea
@@ -1793,10 +2217,12 @@ export function OperationsPage() {
                   />
                   <button
                     type="submit"
-                    disabled={busy || !isOwner}
+                    disabled={busy || !canUseOwnerControls}
                     className="min-h-[42px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
                   >
-                    {isOwner ? "Simpan Pengaturan" : "Khusus Pemilik"}
+                    {canUseOwnerControls
+                      ? "Simpan Pengaturan"
+                      : "Khusus Pemilik"}
                   </button>
                 </form>
 
@@ -1805,7 +2231,10 @@ export function OperationsPage() {
                   <h2 className="font-display text-[17px] font-bold text-mint-ink">
                     Kelola Akun Staf &amp; Pemilik
                   </h2>
-                  <form onSubmit={handleCreateStaff} className="flex flex-col gap-2">
+                  <form
+                    onSubmit={handleCreateStaff}
+                    className="flex flex-col gap-2"
+                  >
                     <input
                       aria-label="Nama staf baru"
                       type="text"
@@ -1859,7 +2288,7 @@ export function OperationsPage() {
                     </div>
                     <button
                       type="submit"
-                      disabled={busy || !isOwner}
+                      disabled={busy || !canUseOwnerControls}
                       className="min-h-[40px] rounded-[28px] border border-mint-ink bg-spring-mint text-[13px] font-semibold text-mint-ink disabled:opacity-45"
                     >
                       Buat Akun Pengguna
@@ -1888,15 +2317,23 @@ export function OperationsPage() {
                     </select>
                     <button
                       type="button"
-                      disabled={busy || !isOwner || !toggleUserId.trim()}
-                      onClick={() =>
+                      disabled={
+                        busy || !canUseOwnerControls || !toggleUserId.trim()
+                      }
+                      onClick={() => {
+                        if (isDemoMode) {
+                          setErrorMsg(
+                            "Ubah status pengguna memerlukan login akun Pemilik."
+                          );
+                          return;
+                        }
                         void runAction(async () => {
                           await authApi.updateUserStatus(
                             toggleUserId.trim(),
                             toggleUserAktif
                           );
-                        }, "Status pengguna berhasil diperbarui.")
-                      }
+                        }, "Status pengguna berhasil diperbarui.");
+                      }}
                       className="rounded-full bg-mint-ink px-3 text-[12px] font-semibold text-mint-on-dark disabled:opacity-45"
                     >
                       Ubah
@@ -1913,13 +2350,20 @@ export function OperationsPage() {
                       Audit Trail &amp; Verifikasi Integritas
                     </h2>
                     <p className="text-[12px] text-mint-muted">
-                      Khusus Pemilik: GET /api/v1/audit dan GET /api/v1/audit/verify.
+                      Khusus Pemilik: GET /api/v1/audit dan GET
+                      /api/v1/audit/verify.
                     </p>
                   </div>
                   <button
                     type="button"
-                    disabled={busy || !isOwner}
-                    onClick={() =>
+                    disabled={busy || !canUseOwnerControls}
+                    onClick={() => {
+                      if (isDemoMode) {
+                        setAuditVerifyMsg(
+                          "Mode Demo: verifikasi rantai hash audit aktif saat login sebagai Pemilik."
+                        );
+                        return;
+                      }
                       void runAction(async () => {
                         const v = await auditApi.verify();
                         setAuditVerifyMsg(
@@ -1927,8 +2371,8 @@ export function OperationsPage() {
                             ? "Peringatan: ditemukan ketidaksesuaian rantai hash audit."
                             : `Integritas audit terverifikasi (${v.checked ?? auditLogs.length} entri valid).`
                         );
-                      })
-                    }
+                      });
+                    }}
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink disabled:opacity-45"
                   >
                     <ShieldCheck size={15} weight="bold" aria-hidden="true" />
@@ -1953,16 +2397,22 @@ export function OperationsPage() {
                   />
                   <button
                     type="button"
-                    disabled={busy || !isOwner}
-                    onClick={() =>
+                    disabled={busy || !canUseOwnerControls}
+                    onClick={() => {
+                      if (isDemoMode) {
+                        setAuditVerifyMsg(
+                          "Masuk akun Pemilik untuk menarik catatan audit dari database live."
+                        );
+                        return;
+                      }
                       void runAction(async () => {
                         const res = await auditApi.list({
                           limit: 30,
                           aksi: auditFilterAksi || undefined,
                         });
                         setAuditLogs(extractArray(res));
-                      })
-                    }
+                      });
+                    }}
                     className="min-h-[40px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-45"
                   >
                     {busy ? (
@@ -1977,7 +2427,7 @@ export function OperationsPage() {
                   <p className="rounded-[16px] border border-mint-outline bg-mint-subtle p-5 text-center text-[13px] text-mint-muted">
                     {isOwner
                       ? "Belum ada catatan audit yang cocok."
-                      : "Catatan audit hanya tersedia untuk akun Pemilik."}
+                      : "Catatan audit live tersedia setelah login sebagai Pemilik."}
                   </p>
                 ) : (
                   <div className="flex max-h-[420px] flex-col gap-2 overflow-y-auto pr-1">
@@ -1991,7 +2441,8 @@ export function OperationsPage() {
                             {log.aksi ?? "ACTION"} · {log.entitas ?? "-"}
                           </span>
                           <span className="text-[11px] text-mint-muted">
-                            {log.createdAt?.slice(0, 19).replace("T", " ") ?? ""}
+                            {log.createdAt?.slice(0, 19).replace("T", " ") ??
+                              ""}
                           </span>
                         </div>
                         {log.ringkasan && (

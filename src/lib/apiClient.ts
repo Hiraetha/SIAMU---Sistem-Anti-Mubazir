@@ -366,11 +366,16 @@ export function getFriendlyErrorMessage(err: unknown): string {
 
   switch (err.code) {
     case "UNAUTHORIZED":
-      return "Sesi Anda telah berakhir. Silakan masuk kembali.";
+      return err.message && err.message.toLowerCase() !== "unauthorized"
+        ? err.message
+        : "Sesi Anda telah berakhir. Silakan masuk kembali.";
     case "FORBIDDEN_ROLE":
-      return "Aksi ini khusus untuk akun Pemilik warung.";
+      return err.message || "Aksi ini khusus untuk akun Pemilik warung.";
     case "APPROVAL_REQUIRED":
-      return "Tindakan ini memerlukan persetujuan Pemilik (HITL) terlebih dahulu.";
+      return (
+        err.message ||
+        "Tindakan ini memerlukan persetujuan Pemilik (HITL) terlebih dahulu."
+      );
     case "DUPLICATE_SUSPECTED":
       return "Nota ini terdeteksi mirip dengan impor sebelumnya. Konfirmasi ulang untuk melanjutkan.";
     case "INSUFFICIENT_STOCK":

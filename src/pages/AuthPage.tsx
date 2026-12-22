@@ -16,34 +16,14 @@ import {
   PandaGrippingPaws,
   PandaPeekHead,
 } from "../components/PandaCardMascot";
+import { useAuth } from "../context/AuthContext";
+import { getFriendlyErrorMessage } from "../lib/apiClient";
 
 type AuthMode = "login" | "register";
 
 interface AuthPageProps {
   initialMode?: AuthMode;
 }
-
-interface AuthApiResponse {
-  user?: {
-    id?: string;
-    nama?: string;
-    email?: string;
-    peran?: string;
-  };
-  tokens?: {
-    accessToken?: string;
-    refreshToken?: string;
-    expiresIn?: string | number;
-  };
-  error?: {
-    code?: string;
-    message?: string;
-  };
-}
-
-const API_BASE =
-  (import.meta as ImportMeta & { env?: { VITE_API_URL?: string } }).env
-    ?.VITE_API_URL ?? "http://localhost:3000/api/v1";
 
 const VALUE_PILLARS = [
   {
@@ -65,6 +45,7 @@ const VALUE_PILLARS = [
 
 export function AuthPage({ initialMode = "login" }: AuthPageProps) {
   const navigate = useNavigate();
+  const { login, register, isAuthenticated, user } = useAuth();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   // Mobile-only 2-stage transition: "intro" (Bagian 1 sampai card 03) -> "form" (Bagian 2 form + panda naik ease-in-out)
   const [mobileStage, setMobileStage] = useState<"intro" | "form">("intro");
@@ -94,22 +75,6 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
     navigate(nextMode === "login" ? "/login" : "/register", { replace: true });
   };
 
-  const persistSession = (data: AuthApiResponse) => {
-    try {
-      if (data.tokens?.accessToken) {
-        window.localStorage.setItem("accessToken", data.tokens.accessToken);
-      }
-      if (data.tokens?.refreshToken) {
-        window.localStorage.setItem("refreshToken", data.tokens.refreshToken);
-      }
-      if (data.user) {
-        window.localStorage.setItem("siamuUser", JSON.stringify(data.user));
-      }
-    } catch {
-      // Ignore storage quota errors in private browsing mode
-    }
-  };
-
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
@@ -123,29 +88,10 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
 
     setSubmitting(true);
     try {
-      const res = await fetch(`${API_BASE}/auth/login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
-        },
-        body: JSON.stringify({ email, password: loginPassword }),
-      });
-      const data = (await res.json().catch(() => ({}))) as AuthApiResponse;
-
-      if (!res.ok) {
-        setErrorMsg(
-          data.error?.message || "Email atau kata sandi tidak sesuai."
-        );
-        return;
-      }
-
-      persistSession(data);
+      await login(email, loginPassword);
       navigate("/dashboard");
-    } catch {
-      setErrorMsg(
-        "Server backend (localhost:3000) belum aktif. Gunakan tombol Coba Demo Langsung di bawah untuk masuk tanpa login."
-      );
+    } catch (err) {
+      setErrorMsg(getFriendlyErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -160,8 +106,12 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
     const email = regEmail.trim();
     const kontak = regKontak.trim();
 
-    if (!nama || !email) {
-      setErrorMsg("Nama lengkap dan email wajib diisi.");
+    if (nama.length < 2) {
+      setErrorMsg("Nama lengkap minimal 2 karakter.");
+      return;
+    }
+    if (!email) {
+      setErrorMsg("Email wajib diisi.");
       return;
     }
     if (regPassword.length < 8) {
@@ -171,39 +121,14 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
 
     setSubmitting(true);
     try {
-      const payload: {
-        nama: string;
-        email: string;
-        password: string;
-        kontak?: string;
-      } = {
+      const result = await register({
         nama,
         email,
         password: regPassword,
-      };
-      if (kontak) {
-        payload.kontak = kontak;
-      }
-
-      const res = await fetch(`${API_BASE}/auth/register`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
-        },
-        body: JSON.stringify(payload),
+        ...(kontak ? { kontak } : {}),
       });
-      const data = (await res.json().catch(() => ({}))) as AuthApiResponse;
 
-      if (!res.ok) {
-        setErrorMsg(
-          data.error?.message || "Pendaftaran gagal. Periksa kembali data Anda."
-        );
-        return;
-      }
-
-      if (data.tokens?.accessToken) {
-        persistSession(data);
+      if (result.autoLoggedIn) {
         navigate("/dashboard");
       } else {
         setSuccessMsg("Akun berhasil dibuat. Silakan masuk dengan email Anda.");
@@ -211,10 +136,8 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
         setMode("login");
         navigate("/login", { replace: true });
       }
-    } catch {
-      setErrorMsg(
-        "Server backend (localhost:3000) belum aktif. Gunakan tombol Coba Demo Langsung di bawah untuk masuk tanpa login."
-      );
+    } catch (err) {
+      setErrorMsg(getFriendlyErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -442,6 +365,24 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
                   Daftar Akun
                 </button>
               </div>
+
+              {/* Active Session Banner */}
+              {isAuthenticated && user && (
+                <div
+                  role="status"
+                  className="dash-fade flex items-center justify-between gap-2 rounded-[16px] border border-mint-ink bg-spring-mint/60 px-3.5 py-2.5 text-[13px] font-semibold text-mint-ink"
+                >
+                  <span className="truncate">
+                    Masuk sebagai {user.nama} ({user.peran})
+                  </span>
+                  <Link
+                    to="/dashboard"
+                    className="shrink-0 rounded-full bg-mint-ink px-3 py-1 text-[12px] font-semibold text-mint-on-dark"
+                  >
+                    Lanjut
+                  </Link>
+                </div>
+              )}
 
               {/* Inline Feedback Messages */}
               {errorMsg && (

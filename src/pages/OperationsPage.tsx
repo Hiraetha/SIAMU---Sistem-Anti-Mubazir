@@ -1,0 +1,2011 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import {
+  ArrowLeft,
+  ArrowsClockwise,
+  CheckCircle,
+  CircleNotch,
+  ClipboardText,
+  Database,
+  GearSix,
+  Lock,
+  Package,
+  ShieldCheck,
+  SignIn,
+  SquaresFour,
+  Trash,
+  Truck,
+  WarningCircle,
+} from "@phosphor-icons/react";
+import { useAuth } from "../context/AuthContext";
+import { useWarung } from "../context/WarungContext";
+import { getFriendlyErrorMessage } from "../lib/apiClient";
+import {
+  auditApi,
+  authApi,
+  bahanApi,
+  healthApi,
+  hppApi,
+  kontenMenuApi,
+  menuApi,
+  menuHarianApi,
+  pengaturanApi,
+  pesananApi,
+  restockApi,
+  stokApi,
+  supplierApi,
+  type AuditLogDto,
+  type BaseUnit,
+  type HppSnapshotDto,
+  type KontenKanal,
+  type KontenMenuDto,
+  type MutasiTipe,
+  type RestockCalcResponse,
+} from "../lib/siamuApi";
+import {
+  daysUntilExpiry,
+  extractArray,
+  getTodayJakartaIso,
+} from "../lib/siamuAdapters";
+import { formatRupiah } from "../data/warungSeed";
+
+type OpsTab = "stok" | "menu-harian" | "restock" | "master" | "sistem";
+
+export function OperationsPage() {
+  const { user, isAuthenticated, isOwner } = useAuth();
+  const {
+    dataSource,
+    loadingLive,
+    liveDashboard,
+    liveBatches,
+    liveBahan,
+    liveMenus,
+    liveSuppliers,
+    syncFromBackend,
+    setPublishedKonten,
+  } = useWarung();
+
+  const [activeTab, setActiveTab] = useState<OpsTab>("stok");
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+
+  // Tab 1: Stok Mutasi & Bulk Disposal
+  const [mutasiBatchId, setMutasiBatchId] = useState("");
+  const [mutasiTipe, setMutasiTipe] = useState<MutasiTipe>("pakai");
+  const [mutasiQty, setMutasiQty] = useState("100");
+  const [mutasiAlasan, setMutasiAlasan] = useState("");
+  const [selectedExpiredIds, setSelectedExpiredIds] = useState<string[]>([]);
+
+  // Tab 2: Menu Harian, Realisasi & Konten WA
+  const [mhTanggal, setMhTanggal] = useState(() => getTodayJakartaIso());
+  const [saranResult, setSaranResult] = useState<
+    Array<{ menuId: string; nama: string; targetPorsi: number; skor?: number }>
+  >([]);
+  const [saranLimbahRp, setSaranLimbahRp] = useState<number | null>(null);
+  const [realisasiPorsi, setRealisasiPorsi] = useState<Record<string, string>>(
+    {}
+  );
+  const [allowPartial, setAllowPartial] = useState(false);
+  const [kontenKanal, setKontenKanal] = useState<KontenKanal>("wa");
+  const [kontenGaya, setKontenGaya] = useState("ramah");
+  const [kontenTeks, setKontenTeks] = useState("");
+  const [lastKonten, setLastKonten] = useState<KontenMenuDto | null>(null);
+
+  // Tab 3: Restock & PO
+  const [restockResult, setRestockResult] =
+    useState<RestockCalcResponse | null>(null);
+  const [activePoId, setActivePoId] = useState("");
+  const [activePoVersion, setActivePoVersion] = useState(1);
+  const [poSupplierId, setPoSupplierId] = useState("");
+  const [poBahanId, setPoBahanId] = useState("");
+  const [poQty, setPoQty] = useState("5");
+  const [poSatuan, setPoSatuan] = useState("kg");
+  const [poHarga, setPoHarga] = useState("45000");
+
+  // Tab 4: Master Data (Bahan, Menu+Resep, Supplier) & HPP Snapshots
+  const [newBahanNama, setNewBahanNama] = useState("");
+  const [newBahanKategori, setNewBahanKategori] = useState("Protein");
+  const [newBahanUnit, setNewBahanUnit] = useState<BaseUnit>("gram");
+  const [newBahanMin, setNewBahanMin] = useState("1000");
+  const [newBahanUmur, setNewBahanUmur] = useState("3");
+
+  const [aliasBahanId, setAliasBahanId] = useState("");
+  const [aliasText, setAliasText] = useState("");
+  const [konvSatuan, setKonvSatuan] = useState("kg");
+  const [konvFaktor, setKonvFaktor] = useState("1000");
+
+  const [newMenuNama, setNewMenuNama] = useState("");
+  const [newMenuKategori, setNewMenuKategori] = useState("Lauk Utama");
+  const [newMenuHarga, setNewMenuHarga] = useState("16000");
+  const [newMenuMargin, setNewMenuMargin] = useState("40");
+
+  const [resepMenuId, setResepMenuId] = useState("");
+  const [resepBahanId, setResepBahanId] = useState("");
+  const [resepQty, setResepQty] = useState("100");
+  const [resepUnit, setResepUnit] = useState<BaseUnit>("gram");
+
+  const [newSupNama, setNewSupNama] = useState("");
+  const [newSupWa, setNewSupWa] = useState("");
+  const [newSupLead, setNewSupLead] = useState("1");
+  const [newSupMinOrder, setNewSupMinOrder] = useState("100000");
+  const [newSupOngkir, setNewSupOngkir] = useState("10000");
+
+  const [supHargaSupId, setSupHargaSupId] = useState("");
+  const [supHargaBahanId, setSupHargaBahanId] = useState("");
+  const [supHargaNominal, setSupHargaNominal] = useState("45000");
+  const [supHargaKemasan, setSupHargaKemasan] = useState("kg");
+  const [supHargaIsiDasar, setSupHargaIsiDasar] = useState("1000");
+
+  const [hppSnapshots, setHppSnapshots] = useState<HppSnapshotDto[]>([]);
+
+  // Tab 5: Pengaturan, Staf, Audit, Health
+  const [pengaturanJson, setPengaturanJson] = useState("{}");
+  const [staffNama, setStaffNama] = useState("");
+  const [staffEmail, setStaffEmail] = useState("");
+  const [staffPass, setStaffPass] = useState("");
+  const [staffPeran, setStaffPeran] = useState<"staf" | "pemilik">("staf");
+  const [staffKontak, setStaffKontak] = useState("");
+  const [toggleUserId, setToggleUserId] = useState("");
+  const [toggleUserAktif, setToggleUserAktif] = useState(true);
+  const [auditLogs, setAuditLogs] = useState<AuditLogDto[]>([]);
+  const [auditFilterAksi, setAuditFilterAksi] = useState("");
+  const [auditVerifyMsg, setAuditVerifyMsg] = useState("");
+  const [healthText, setHealthText] = useState("");
+
+  const clearFeedback = () => {
+    setErrorMsg("");
+    setSuccessMsg("");
+  };
+
+  const runAction = async (fn: () => Promise<void>, okMessage?: string) => {
+    clearFeedback();
+    setBusy(true);
+    try {
+      await fn();
+      if (okMessage) setSuccessMsg(okMessage);
+    } catch (err) {
+      setErrorMsg(getFriendlyErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (activeTab === "master") {
+      void hppApi
+        .snapshots({ limit: 15 })
+        .then((res) => setHppSnapshots(extractArray(res)))
+        .catch(() => {});
+    }
+    if (activeTab === "sistem") {
+      void healthApi
+        .check()
+        .then((h) => setHealthText(h.ok ? `Online (${h.text})` : "Offline"));
+      void pengaturanApi
+        .getAll()
+        .then((cfg) => setPengaturanJson(JSON.stringify(cfg, null, 2)))
+        .catch(() => {});
+      if (isOwner) {
+        void auditApi
+          .list({ limit: 30, aksi: auditFilterAksi || undefined })
+          .then((res) => setAuditLogs(extractArray(res)))
+          .catch(() => {});
+      }
+    }
+  }, [activeTab, isAuthenticated, isOwner, auditFilterAksi]);
+
+  /* --- Tab 1 Handlers --- */
+  const handleMutasiSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!mutasiBatchId) {
+      setErrorMsg("Pilih batch stok terlebih dahulu.");
+      return;
+    }
+    if (mutasiTipe === "koreksi" && !mutasiAlasan.trim()) {
+      setErrorMsg("Alasan wajib diisi untuk mutasi koreksi stok.");
+      return;
+    }
+    void runAction(async () => {
+      const res = await stokApi.mutasi({
+        batchId: mutasiBatchId,
+        tipe: mutasiTipe,
+        qty: Number(mutasiQty) || 0,
+        alasan: mutasiAlasan.trim() || undefined,
+      });
+      await syncFromBackend();
+      setMutasiAlasan("");
+      if (res.ownerAlert) {
+        setSuccessMsg(
+          "Mutasi stok tersimpan. Peringatan Pemilik: nilai mutasi melebihi Rp 100.000."
+        );
+      } else {
+        setSuccessMsg("Mutasi stok berhasil dicatat ke FEFO.");
+      }
+    });
+  };
+
+  const handleBulkDispose = () => {
+    if (selectedExpiredIds.length === 0) {
+      setErrorMsg("Pilih minimal satu batch kedaluwarsa untuk dibuang.");
+      return;
+    }
+    void runAction(async () => {
+      await stokApi.buangKedaluwarsa({
+        batchIds: selectedExpiredIds,
+        alasan: "Pembuangan batch kedaluwarsa dari halaman operasional",
+      });
+      setSelectedExpiredIds([]);
+      await syncFromBackend();
+    }, "Batch terpilih berhasil dibuang dan tercatat di mutasi stok.");
+  };
+
+  /* --- Tab 2 Handlers --- */
+  const handleGenerateSaran = () => {
+    void runAction(async () => {
+      const res = await menuHarianApi.saran({
+        tanggal: mhTanggal,
+        jumlahItem: 5,
+        ambangHari: 3,
+      });
+      const list = (res.candidates ?? res.items ?? []).map((c) => ({
+        menuId: c.menuId,
+        nama: c.nama,
+        targetPorsi: c.targetPorsi ?? 20,
+        skor: c.skor,
+      }));
+      setSaranResult(list);
+      setSaranLimbahRp(res.estimasiLimbahDihindariRp ?? null);
+    }, "Simulasi saran menu anti-limbah selesai dihitung.");
+  };
+
+  const handleSaveMenuHarian = () => {
+    const items = saranResult.map((s) => ({
+      menuId: s.menuId,
+      targetPorsi: s.targetPorsi,
+    }));
+    if (items.length === 0) {
+      setErrorMsg("Jalankan simulasi saran menu terlebih dahulu.");
+      return;
+    }
+    void runAction(async () => {
+      const existing = liveDashboard?.menuHariIni;
+      if (existing?.id && existing.tanggal?.slice(0, 10) === mhTanggal) {
+        await menuHarianApi.updateItems(
+          existing.id,
+          existing.version ?? 1,
+          items
+        );
+      } else {
+        await menuHarianApi.create({
+          tanggal: mhTanggal,
+          alasanStrategi: "Prioritas bahan mendekati kedaluwarsa (FEFO)",
+          items,
+        });
+      }
+      await syncFromBackend();
+    }, "Menu harian berhasil disimpan.");
+  };
+
+  const handleSubmitRealisasi = (e: FormEvent) => {
+    e.preventDefault();
+    const mh = liveDashboard?.menuHariIni;
+    if (!mh?.id || !mh.items || mh.items.length === 0) {
+      setErrorMsg("Belum ada menu harian aktif untuk dicatat realisasinya.");
+      return;
+    }
+    const items = mh.items
+      .map((item) => ({
+        menuId: item.menuId,
+        porsiTerjual: Number(realisasiPorsi[item.menuId] ?? item.targetPorsi),
+      }))
+      .filter((x) => x.porsiTerjual > 0);
+
+    if (items.length === 0) {
+      setErrorMsg("Masukkan minimal 1 porsi terjual.");
+      return;
+    }
+
+    void runAction(async () => {
+      await menuHarianApi.realisasi(mh.id!, { items, allowPartial });
+      await syncFromBackend();
+    }, "Realisasi penjualan berhasil dicatat dan stok dipotong secara FEFO.");
+  };
+
+  const handleCreateKonten = (e: FormEvent) => {
+    e.preventDefault();
+    const mhId = liveDashboard?.menuHariIni?.id;
+    if (!mhId) {
+      setErrorMsg("Buat menu harian terlebih dahulu sebelum menyusun konten.");
+      return;
+    }
+    if (!kontenTeks.trim()) {
+      setErrorMsg("Isi teks promosi menu harian terlebih dahulu.");
+      return;
+    }
+    void runAction(async () => {
+      const created = await kontenMenuApi.create({
+        menuHarianId: mhId,
+        kanal: kontenKanal,
+        gaya: kontenGaya,
+        teks: kontenTeks.trim(),
+      });
+      setLastKonten(created);
+    }, "Draf konten menu dibuat dan divalidasi backend.");
+  };
+
+  const handleAjukanKontenApproval = () => {
+    if (!lastKonten?.id) return;
+    void runAction(async () => {
+      await kontenMenuApi.ajukanApproval(lastKonten.id);
+      await syncFromBackend();
+    }, "Konten diajukan ke 3 Gerbang Approval Pemilik.");
+  };
+
+  const handlePublikasiKonten = () => {
+    if (!lastKonten?.id) return;
+    void runAction(async () => {
+      const res = await kontenMenuApi.publikasi(lastKonten.id);
+      setLastKonten(res);
+      setPublishedKonten({
+        kontenId: res.id,
+        menuHarianId: liveDashboard?.menuHariIni?.id,
+        kanal: res.kanal ?? kontenKanal,
+        teksSiapSalin: res.teksSiapSalin ?? res.teks,
+        waktuPublikasi: new Intl.DateTimeFormat("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(new Date()) + " WIB",
+        terbitConfirmed: false,
+      });
+    }, "Konten dipublikasikan dan teksSiapSalin disinkronkan ke Menu Publik.");
+  };
+
+  /* --- Tab 3 Handlers --- */
+  const handleHitungRestock = () => {
+    const mhId = liveDashboard?.menuHariIni?.id;
+    if (!mhId) {
+      setErrorMsg("Menu harian hari ini belum dibuat.");
+      return;
+    }
+    void runAction(async () => {
+      const res = await restockApi.hitung({
+        menuHarianId: mhId,
+        tglDibutuhkan: mhTanggal,
+      });
+      setRestockResult(res);
+    }, "Kalkulasi kekurangan bahan & perbandingan supplier selesai.");
+  };
+
+  const handleCreatePoDraft = (e: FormEvent) => {
+    e.preventDefault();
+    if (!poSupplierId || !poBahanId) {
+      setErrorMsg("Pilih supplier dan bahan untuk membuat draf PO.");
+      return;
+    }
+    void runAction(async () => {
+      const po = await pesananApi.createDraft({
+        supplierId: poSupplierId,
+        usulanRestockId: restockResult?.usulanRestockId ?? restockResult?.id,
+        items: [
+          {
+            bahanId: poBahanId,
+            qty: Number(poQty) || 1,
+            satuan: poSatuan,
+            hargaSatuan: Number(poHarga) || 0,
+          },
+        ],
+      });
+      setActivePoId(po.id);
+      setActivePoVersion(po.version ?? 1);
+      await syncFromBackend();
+    }, "Draf PO supplier berhasil dibuat.");
+  };
+
+  /* --- Tab 4 Handlers --- */
+  const handleCreateBahan = (e: FormEvent) => {
+    e.preventDefault();
+    if (!newBahanNama.trim()) return;
+    void runAction(async () => {
+      await bahanApi.create({
+        nama: newBahanNama.trim(),
+        kategori: newBahanKategori,
+        satuanDasar: newBahanUnit,
+        stokMinimum: Number(newBahanMin) || 0,
+        umurSimpanDefaultHari: Number(newBahanUmur) || 3,
+      });
+      setNewBahanNama("");
+      await syncFromBackend();
+    }, "Master bahan baru berhasil ditambahkan.");
+  };
+
+  const handleCreateMenu = (e: FormEvent) => {
+    e.preventDefault();
+    if (!newMenuNama.trim()) return;
+    void runAction(async () => {
+      await menuApi.create({
+        nama: newMenuNama.trim(),
+        kategori: newMenuKategori,
+        hargaJual: Number(newMenuHarga) || 10000,
+        targetMarginPct: Number(newMenuMargin) || 40,
+      });
+      setNewMenuNama("");
+      await syncFromBackend();
+    }, "Master menu baru berhasil ditambahkan.");
+  };
+
+  const handleCreateSupplier = (e: FormEvent) => {
+    e.preventDefault();
+    if (!newSupNama.trim()) return;
+    void runAction(async () => {
+      await supplierApi.create({
+        nama: newSupNama.trim(),
+        kontakWa: newSupWa.trim() || undefined,
+        leadTimeHari: Number(newSupLead) || 1,
+        minimumOrder: Number(newSupMinOrder) || 0,
+        biayaKirim: Number(newSupOngkir) || 0,
+      });
+      setNewSupNama("");
+      setNewSupWa("");
+      await syncFromBackend();
+    }, "Master supplier baru berhasil ditambahkan.");
+  };
+
+  /* --- Tab 5 Handlers --- */
+  const handleSavePengaturan = (e: FormEvent) => {
+    e.preventDefault();
+    void runAction(async () => {
+      const parsed = JSON.parse(pengaturanJson) as Record<string, unknown>;
+      const updated = await pengaturanApi.update(parsed);
+      setPengaturanJson(JSON.stringify(updated, null, 2));
+    }, "Pengaturan warung berhasil diperbarui.");
+  };
+
+  const handleCreateStaff = (e: FormEvent) => {
+    e.preventDefault();
+    void runAction(async () => {
+      await authApi.createUser({
+        nama: staffNama.trim(),
+        email: staffEmail.trim(),
+        password: staffPass,
+        peran: staffPeran,
+        kontak: staffKontak.trim() || undefined,
+      });
+      setStaffNama("");
+      setStaffEmail("");
+      setStaffPass("");
+      setStaffKontak("");
+    }, "Akun pengguna baru berhasil dibuat.");
+  };
+
+  return (
+    <div className="min-h-[100dvh] bg-mint-canvas text-mint-ink font-body antialiased selection:bg-spring-mint selection:text-mint-ink">
+      <div className="mx-auto flex min-h-[100dvh] max-w-[1280px] flex-col gap-5 px-4 py-5 sm:px-6 lg:py-6">
+        {/* Top Header */}
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              to="/"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-[28px]"
+            >
+              <img
+                src="/icons/logo-256.png"
+                alt="Logo SIAMU"
+                width={38}
+                height={38}
+                className="h-9 w-9 shrink-0 object-contain"
+              />
+              <span className="font-display text-[21px] font-bold leading-none text-mint-ink">
+                SIAMU
+              </span>
+            </Link>
+
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-mint-outline bg-mint-card px-3.5 py-1.5 text-[12px] font-semibold text-mint-ink">
+              <span>
+                Operasional &amp; Master Data ·{" "}
+                {isAuthenticated && user
+                  ? `${user.nama} (${user.peran})`
+                  : "Mode Demo (Perlu Login untuk Mutasi Live)"}
+              </span>
+            </span>
+          </div>
+
+          <nav aria-label="Navigasi Operasional" className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/dashboard"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-4 text-[13px] font-semibold text-mint-ink hover:bg-mint-subtle"
+            >
+              <SquaresFour size={15} weight="bold" aria-hidden="true" />
+              <span>Dashboard</span>
+            </Link>
+            <Link
+              to="/menu-hari-ini"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-4 text-[13px] font-semibold text-mint-ink hover:bg-mint-subtle"
+            >
+              <ArrowLeft size={15} weight="bold" aria-hidden="true" />
+              <span>Menu Publik</span>
+            </Link>
+            {isAuthenticated ? (
+              <button
+                type="button"
+                onClick={() => void syncFromBackend()}
+                disabled={loadingLive}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-60"
+              >
+                <ArrowsClockwise
+                  size={15}
+                  weight="bold"
+                  aria-hidden="true"
+                  className={loadingLive ? "animate-spin" : ""}
+                />
+                <span>Sinkronkan API</span>
+              </button>
+            ) : (
+              <Link
+                to="/login"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark"
+              >
+                <SignIn size={15} weight="bold" aria-hidden="true" />
+                <span>Masuk Live API</span>
+              </Link>
+            )}
+          </nav>
+        </header>
+
+        {/* Auth Guard Notice when unauthenticated */}
+        {!isAuthenticated && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-tl-[8px] rounded-tr-[32px] rounded-br-[32px] rounded-bl-[32px] border border-mint-ink bg-mint-card p-4 text-[13px]">
+            <div className="flex items-center gap-2 font-medium text-mint-ink">
+              <Lock size={18} weight="bold" aria-hidden="true" />
+              <span>
+                Anda sedang melihat halaman Operasional tanpa login. Masuk
+                dengan akun Pemilik atau Staf untuk menjalankan seluruh 66
+                endpoint live backend.
+              </span>
+            </div>
+            <Link
+              to="/login"
+              className="inline-flex min-h-[40px] items-center rounded-full border border-mint-ink bg-spring-mint px-4 text-[13px] font-semibold text-mint-ink"
+            >
+              Masuk Sekarang
+            </Link>
+          </div>
+        )}
+
+        {/* Tab Bar */}
+        <div
+          role="tablist"
+          aria-label="Modul Operasional SIAMU"
+          className="flex flex-wrap gap-1.5 rounded-[24px] border border-mint-outline bg-mint-card p-1.5 shadow-[var(--shadow-card-float)]"
+        >
+          {(
+            [
+              { id: "stok", label: "Stok & Mutasi FEFO", Icon: Package },
+              {
+                id: "menu-harian",
+                label: "Menu Harian & Realisasi",
+                Icon: ClipboardText,
+              },
+              { id: "restock", label: "Restock & PO", Icon: Truck },
+              { id: "master", label: "Master Data & HPP", Icon: Database },
+              {
+                id: "sistem",
+                label: "Pengaturan, Staf & Audit",
+                Icon: GearSix,
+              },
+            ] as const
+          ).map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === id}
+              onClick={() => {
+                setActiveTab(id);
+                clearFeedback();
+              }}
+              className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[18px] px-3.5 text-[13px] font-semibold transition-colors ${
+                activeTab === id
+                  ? "bg-mint-ink text-mint-on-dark"
+                  : "text-mint-muted hover:bg-mint-subtle hover:text-mint-ink"
+              }`}
+            >
+              <Icon size={16} weight="bold" aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Global Action Feedback */}
+        {errorMsg && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-[16px] border border-mint-ink bg-mint-card px-4 py-3 text-[13px] font-medium text-mint-ink"
+          >
+            <WarningCircle
+              size={18}
+              weight="bold"
+              aria-hidden="true"
+              className="mt-0.5 shrink-0"
+            />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+        {successMsg && (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-[16px] border border-mint-ink bg-spring-mint px-4 py-3 text-[13px] font-semibold text-mint-ink"
+          >
+            <CheckCircle
+              size={18}
+              weight="bold"
+              aria-hidden="true"
+              className="mt-0.5 shrink-0"
+            />
+            <span>{successMsg}</span>
+          </div>
+        )}
+
+        {/* MAIN CONTENT */}
+        <main id="konten-utama" className="flex-1">
+          {/* TAB 1: STOK & MUTASI FEFO */}
+          {activeTab === "stok" && (
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-7">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h1 className="font-display text-[20px] font-bold text-mint-ink">
+                      Daftar Batch Aktif (Urutan FEFO)
+                    </h1>
+                    <p className="text-[12px] text-mint-muted">
+                      Data dari GET /api/v1/stok/batch. Centang batch kedaluwarsa
+                      untuk pembuangan massal.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !isAuthenticated || selectedExpiredIds.length === 0}
+                    onClick={handleBulkDispose}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark disabled:opacity-45"
+                  >
+                    <Trash size={14} weight="bold" aria-hidden="true" />
+                    <span>Buang Terpilih ({selectedExpiredIds.length})</span>
+                  </button>
+                </div>
+
+                {liveBatches.length === 0 ? (
+                  <div className="rounded-[18px] border border-mint-outline bg-mint-subtle p-6 text-center text-[13px] text-mint-muted">
+                    {dataSource === "live"
+                      ? "Belum ada batch stok aktif di server."
+                      : "Masuk akun untuk melihat dan mengelola batch FEFO live."}
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {liveBatches.map((b) => {
+                      const sisaHari = daysUntilExpiry(b.tglKedaluwarsa);
+                      const checked = selectedExpiredIds.includes(b.id);
+                      return (
+                        <div
+                          key={b.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-mint-outline bg-mint-subtle px-3.5 py-2.5 text-[13px]"
+                        >
+                          <label className="flex items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setSelectedExpiredIds((prev) =>
+                                  e.target.checked
+                                    ? [...prev, b.id]
+                                    : prev.filter((id) => id !== b.id)
+                                )
+                              }
+                            />
+                            <span className="font-semibold text-mint-ink">
+                              {b.bahanNama ?? b.namaBahan ?? b.bahanId}
+                            </span>
+                          </label>
+                          <div className="flex items-center gap-2 text-[12px] tabular-nums">
+                            <span className="rounded-full bg-mint-card px-2.5 py-0.5 font-bold text-mint-ink">
+                              {b.qtyTersisa ?? b.qtySisa ?? 0}{" "}
+                              {b.satuanDasar ?? "gram"}
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 font-bold ${
+                                sisaHari <= 1
+                                  ? "bg-spring-mint text-mint-ink"
+                                  : "border border-mint-outline bg-mint-card text-mint-muted"
+                              }`}
+                            >
+                              Exp: {b.tglKedaluwarsa?.slice(0, 10) ?? "-"} ({sisaHari}h)
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-5">
+                <div>
+                  <h2 className="font-display text-[20px] font-bold text-mint-ink">
+                    Catat Mutasi Stok (POST /stok/mutasi)
+                  </h2>
+                  <p className="text-[12px] text-mint-muted">
+                    Tipe koreksi wajib menyertakan alasan. Mutasi di atas Rp
+                    100.000 memicu peringatan pemilik.
+                  </p>
+                </div>
+
+                <form onSubmit={handleMutasiSubmit} className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="mutasi-batch" className="text-[12px] font-semibold">
+                      Pilih Batch Stok
+                    </label>
+                    <select
+                      id="mutasi-batch"
+                      value={mutasiBatchId}
+                      onChange={(e) => setMutasiBatchId(e.target.value)}
+                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                    >
+                      <option value="">Pilih batch aktif</option>
+                      {liveBatches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.bahanNama ?? b.namaBahan ?? b.id} (sisa{" "}
+                          {b.qtyTersisa ?? b.qtySisa ?? 0}{" "}
+                          {b.satuanDasar ?? "gram"})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="mutasi-tipe" className="text-[12px] font-semibold">
+                        Tipe Mutasi
+                      </label>
+                      <select
+                        id="mutasi-tipe"
+                        value={mutasiTipe}
+                        onChange={(e) =>
+                          setMutasiTipe(e.target.value as MutasiTipe)
+                        }
+                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                      >
+                        <option value="pakai">Pakai</option>
+                        <option value="buang">Buang</option>
+                        <option value="koreksi">Koreksi</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="mutasi-qty" className="text-[12px] font-semibold">
+                        Jumlah (satuan dasar)
+                      </label>
+                      <input
+                        id="mutasi-qty"
+                        type="number"
+                        step="any"
+                        min={0.01}
+                        value={mutasiQty}
+                        onChange={(e) => setMutasiQty(e.target.value)}
+                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="mutasi-alasan" className="text-[12px] font-semibold">
+                      Alasan {mutasiTipe === "koreksi" ? "(Wajib)" : "(Opsional)"}
+                    </label>
+                    <input
+                      id="mutasi-alasan"
+                      type="text"
+                      value={mutasiAlasan}
+                      onChange={(e) => setMutasiAlasan(e.target.value)}
+                      placeholder="Contoh: stok opname pagi / bahan layu"
+                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={busy || !isAuthenticated}
+                    className="min-h-[44px] rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark disabled:opacity-50"
+                  >
+                    {busy ? "Menyimpan..." : "Simpan Mutasi Stok"}
+                  </button>
+                </form>
+              </section>
+            </div>
+          )}
+
+          {/* TAB 2: MENU HARIAN, REALISASI & KONTEN WA */}
+          {activeTab === "menu-harian" && (
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-6">
+                <h1 className="font-display text-[20px] font-bold text-mint-ink">
+                  Simulasi &amp; Simpan Menu Harian
+                </h1>
+
+                <div className="flex flex-wrap items-end gap-2.5">
+                  <div className="flex flex-1 flex-col gap-1">
+                    <label htmlFor="mh-tgl" className="text-[12px] font-semibold">
+                      Tanggal Menu
+                    </label>
+                    <input
+                      id="mh-tgl"
+                      type="date"
+                      value={mhTanggal}
+                      onChange={(e) => setMhTanggal(e.target.value)}
+                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !isAuthenticated}
+                    onClick={handleGenerateSaran}
+                    className="min-h-[42px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
+                  >
+                    Hitung Saran FEFO
+                  </button>
+                </div>
+
+                {saranLimbahRp !== null && (
+                  <div className="rounded-[14px] border border-mint-ink bg-spring-mint/70 px-3.5 py-2 text-[13px] font-semibold text-mint-ink">
+                    Estimasi limbah dihindari: {formatRupiah(saranLimbahRp)}
+                  </div>
+                )}
+
+                {saranResult.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    {saranResult.map((item, idx) => (
+                      <div
+                        key={item.menuId}
+                        className="flex items-center justify-between gap-2 rounded-[14px] border border-mint-outline bg-mint-subtle px-3 py-2 text-[13px]"
+                      >
+                        <span className="font-semibold text-mint-ink">
+                          {item.nama}
+                        </span>
+                        <input
+                          aria-label={`Target porsi ${item.nama}`}
+                          type="number"
+                          min={1}
+                          value={item.targetPorsi}
+                          onChange={(e) => {
+                            const val = Number(e.target.value) || 1;
+                            setSaranResult((prev) =>
+                              prev.map((row, i) =>
+                                i === idx ? { ...row, targetPorsi: val } : row
+                              )
+                            );
+                          }}
+                          className="w-20 rounded-[10px] border border-mint-outline bg-mint-card px-2 py-1 text-right text-[13px] tabular-nums"
+                        />
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={busy || !isOwner}
+                      onClick={handleSaveMenuHarian}
+                      className="min-h-[44px] rounded-[36px] border border-mint-ink bg-spring-mint px-5 text-[14px] font-semibold text-mint-ink disabled:opacity-50"
+                    >
+                      {isOwner
+                        ? "Simpan sebagai Menu Harian"
+                        : "Khusus Pemilik untuk Simpan Menu"}
+                    </button>
+                  </div>
+                )}
+
+                {/* Sales Realization */}
+                <div className="mt-2 border-t border-mint-outline pt-4">
+                  <h2 className="font-display text-[17px] font-bold text-mint-ink">
+                    Catat Realisasi Penjualan (Potong Stok FEFO)
+                  </h2>
+                  {liveDashboard?.menuHariIni?.items?.length ? (
+                    <form
+                      onSubmit={handleSubmitRealisasi}
+                      className="mt-2.5 flex flex-col gap-2.5"
+                    >
+                      {liveDashboard.menuHariIni.items.map((item) => (
+                        <div
+                          key={item.menuId}
+                          className="flex items-center justify-between gap-2 rounded-[14px] border border-mint-outline bg-mint-subtle px-3 py-2 text-[13px]"
+                        >
+                          <span className="font-medium text-mint-ink">
+                            {item.nama} (target {item.targetPorsi})
+                          </span>
+                          <input
+                            aria-label={`Porsi terjual ${item.nama}`}
+                            type="number"
+                            min={0}
+                            value={
+                              realisasiPorsi[item.menuId] ??
+                              String(item.targetPorsi)
+                            }
+                            onChange={(e) =>
+                              setRealisasiPorsi((prev) => ({
+                                ...prev,
+                                [item.menuId]: e.target.value,
+                              }))
+                            }
+                            className="w-20 rounded-[10px] border border-mint-outline bg-mint-card px-2 py-1 text-right tabular-nums"
+                          />
+                        </div>
+                      ))}
+                      <label className="inline-flex items-center gap-2 text-[12px] font-medium">
+                        <input
+                          type="checkbox"
+                          checked={allowPartial}
+                          onChange={(e) => setAllowPartial(e.target.checked)}
+                        />
+                        <span>Izinkan potong parsial jika sebagian bahan kurang</span>
+                      </label>
+                      <button
+                        type="submit"
+                        disabled={busy || !isAuthenticated}
+                        className="min-h-[42px] rounded-[28px] bg-mint-ink px-5 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
+                      >
+                        Catat Realisasi Penjualan
+                      </button>
+                    </form>
+                  ) : (
+                    <p className="mt-1 text-[12px] text-mint-muted">
+                      Belum ada menu harian aktif hari ini.
+                    </p>
+                  )}
+                </div>
+              </section>
+
+              {/* Konten Menu WA & Story */}
+              <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-6">
+                <div>
+                  <h2 className="font-display text-[20px] font-bold text-mint-ink">
+                    Konten Menu WA &amp; Story (HITL Publikasi)
+                  </h2>
+                  <p className="text-[12px] text-mint-muted">
+                    Backend memvalidasi nama menu, harga, dan klaim sebelum
+                    diajukan ke approval pemilik.
+                  </p>
+                </div>
+
+                <form onSubmit={handleCreateKonten} className="flex flex-col gap-3">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="konten-kanal" className="text-[12px] font-semibold">
+                        Kanal Siaran
+                      </label>
+                      <select
+                        id="konten-kanal"
+                        value={kontenKanal}
+                        onChange={(e) =>
+                          setKontenKanal(e.target.value as KontenKanal)
+                        }
+                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                      >
+                        <option value="wa">WhatsApp</option>
+                        <option value="story">Instagram Story</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="konten-gaya" className="text-[12px] font-semibold">
+                        Gaya Bahasa
+                      </label>
+                      <input
+                        id="konten-gaya"
+                        type="text"
+                        value={kontenGaya}
+                        onChange={(e) => setKontenGaya(e.target.value)}
+                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="konten-teks" className="text-[12px] font-semibold">
+                      Teks Siaran Menu Hari Ini
+                    </label>
+                    <textarea
+                      id="konten-teks"
+                      rows={5}
+                      value={kontenTeks}
+                      onChange={(e) => setKontenTeks(e.target.value)}
+                      placeholder="Tulis teks promosi yang mencantumkan nama menu & harga sesuai menu hari ini..."
+                      className="rounded-[12px] border border-mint-outline bg-mint-card p-3 text-[13px]"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={busy || !isOwner}
+                    className="min-h-[44px] rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark disabled:opacity-50"
+                  >
+                    Buat &amp; Validasi Draf Konten
+                  </button>
+                </form>
+
+                {lastKonten && (
+                  <div className="flex flex-col gap-2.5 rounded-[18px] border border-mint-outline bg-mint-subtle p-4 text-[13px]">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-mint-ink">
+                        ID Konten: {lastKonten.id.slice(0, 8)}
+                      </span>
+                      <span className="rounded-full bg-mint-card px-2.5 py-0.5 text-[11px] font-bold">
+                        {lastKonten.status ?? "draft"}
+                      </span>
+                    </div>
+
+                    {lastKonten.validationErrors &&
+                      lastKonten.validationErrors.length > 0 && (
+                        <ul className="list-disc pl-5 text-[12px] font-medium text-mint-ink">
+                          {lastKonten.validationErrors.map((e, i) => (
+                            <li key={i}>{e}</li>
+                          ))}
+                        </ul>
+                      )}
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={
+                          busy ||
+                          Boolean(lastKonten.validationErrors?.length)
+                        }
+                        onClick={handleAjukanKontenApproval}
+                        className="min-h-[38px] rounded-full border border-mint-ink bg-mint-card px-4 text-[12px] font-semibold text-mint-ink disabled:opacity-45"
+                      >
+                        Ajukan Approval
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || !isOwner}
+                        onClick={handlePublikasiKonten}
+                        className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink disabled:opacity-45"
+                      >
+                        Publikasi (Ambil Teks Siap Salin)
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* TAB 3: RESTOCK & PESANAN PO */}
+          {activeTab === "restock" && (
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-6">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h1 className="font-display text-[20px] font-bold text-mint-ink">
+                      Kalkulasi Restock &amp; Perbandingan Supplier
+                    </h1>
+                    <p className="text-[12px] text-mint-muted">
+                      POST /api/v1/restock/hitung dari menu harian aktif.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !isAuthenticated}
+                    onClick={handleHitungRestock}
+                    className="min-h-[42px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
+                  >
+                    Hitung Restock
+                  </button>
+                </div>
+
+                {!restockResult ? (
+                  <p className="rounded-[16px] border border-mint-outline bg-mint-subtle p-4 text-[13px] text-mint-muted">
+                    Klik &ldquo;Hitung Restock&rdquo; untuk mengecek kekurangan
+                    bahan dan membandingkan opsi supplier (Termurah per Item vs
+                    Satu Supplier).
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-3 text-[13px]">
+                    <div>
+                      <h2 className="font-display text-[15px] font-bold text-mint-ink">
+                        Kekurangan Bahan ({restockResult.shortages?.length ?? 0})
+                      </h2>
+                      <div className="mt-1.5 flex flex-col gap-1.5">
+                        {(restockResult.shortages ?? []).map((s) => (
+                          <div
+                            key={s.bahanId}
+                            className="flex justify-between rounded-[12px] bg-mint-subtle px-3 py-2"
+                          >
+                            <span className="font-medium">
+                              {s.namaBahan ?? s.bahanNama ?? s.bahanId}
+                            </span>
+                            <span className="font-bold tabular-nums">
+                              Kurang {s.kurangQty ?? s.qtyKurang ?? 0}{" "}
+                              {s.satuanDasar ?? "gram"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <h2 className="font-display text-[15px] font-bold text-mint-ink">
+                        Opsi Supplier ({restockResult.options?.length ?? 0})
+                      </h2>
+                      <div className="mt-1.5 flex flex-col gap-2">
+                        {(restockResult.options ?? []).map((opt, idx) => (
+                          <div
+                            key={`${opt.supplierId ?? "opt"}-${idx}`}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-mint-outline bg-mint-subtle p-3"
+                          >
+                            <div>
+                              <div className="font-bold text-mint-ink">
+                                {opt.supplierNama ?? opt.strategy ?? "Opsi"}
+                                {opt.recommended ? " (Rekomendasi)" : ""}
+                              </div>
+                              <div className="text-[12px] text-mint-muted">
+                                Total: {formatRupiah(opt.totalRp ?? 0)}
+                                {opt.minOrderNotMet
+                                  ? " · Di bawah min. order"
+                                  : ""}
+                                {opt.isLate ? " · Lead time terlambat" : ""}
+                              </div>
+                            </div>
+                            {opt.supplierId && (
+                              <button
+                                type="button"
+                                onClick={() => setPoSupplierId(opt.supplierId!)}
+                                className="min-h-[34px] rounded-full border border-mint-ink bg-mint-card px-3 text-[12px] font-semibold text-mint-ink"
+                              >
+                                Pakai ke Draf PO
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-6">
+                <h2 className="font-display text-[20px] font-bold text-mint-ink">
+                  Buat &amp; Kelola Pesanan (PO Supplier)
+                </h2>
+
+                <form onSubmit={handleCreatePoDraft} className="flex flex-col gap-3">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="po-sup" className="text-[12px] font-semibold">
+                        Supplier
+                      </label>
+                      <select
+                        id="po-sup"
+                        value={poSupplierId}
+                        onChange={(e) => setPoSupplierId(e.target.value)}
+                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                      >
+                        <option value="">Pilih supplier</option>
+                        {liveSuppliers.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.nama}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="po-bahan" className="text-[12px] font-semibold">
+                        Bahan
+                      </label>
+                      <select
+                        id="po-bahan"
+                        value={poBahanId}
+                        onChange={(e) => setPoBahanId(e.target.value)}
+                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                      >
+                        <option value="">Pilih bahan</option>
+                        {liveBahan.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.nama} ({b.satuanDasar})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      aria-label="Jumlah PO"
+                      type="number"
+                      step="any"
+                      value={poQty}
+                      onChange={(e) => setPoQty(e.target.value)}
+                      placeholder="Qty"
+                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                    />
+                    <input
+                      aria-label="Satuan PO"
+                      type="text"
+                      value={poSatuan}
+                      onChange={(e) => setPoSatuan(e.target.value)}
+                      placeholder="Satuan"
+                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                    />
+                    <input
+                      aria-label="Harga satuan PO"
+                      type="number"
+                      value={poHarga}
+                      onChange={(e) => setPoHarga(e.target.value)}
+                      placeholder="Harga"
+                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={busy || !isOwner}
+                    className="min-h-[44px] rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark disabled:opacity-50"
+                  >
+                    Buat Draf PO
+                  </button>
+                </form>
+
+                {/* Active PO Lifecycle Controls */}
+                <div className="mt-1 flex flex-col gap-2.5 rounded-[18px] border border-mint-outline bg-mint-subtle p-4">
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      aria-label="ID Pesanan aktif"
+                      type="text"
+                      value={activePoId}
+                      onChange={(e) => setActivePoId(e.target.value)}
+                      placeholder="ID Pesanan (UUID)"
+                      className="col-span-2 min-h-[40px] rounded-[10px] border border-mint-outline bg-mint-card px-3 font-mono text-[12px]"
+                    />
+                    <input
+                      aria-label="Versi If-Match pesanan"
+                      type="number"
+                      min={1}
+                      value={activePoVersion}
+                      onChange={(e) =>
+                        setActivePoVersion(Number(e.target.value) || 1)
+                      }
+                      placeholder="Ver"
+                      className="min-h-[40px] rounded-[10px] border border-mint-outline bg-mint-card px-3 text-[12px]"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busy || !activePoId}
+                      onClick={() =>
+                        void runAction(async () => {
+                          await pesananApi.ajukanApproval(activePoId, {
+                            overrideMinOrder: true,
+                          });
+                          await syncFromBackend();
+                        }, "PO diajukan ke 3 Gerbang Approval Pemilik.")
+                      }
+                      className="min-h-[38px] rounded-full border border-mint-ink bg-mint-card px-3.5 text-[12px] font-semibold disabled:opacity-45"
+                    >
+                      Ajukan Approval
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || !activePoId || !isOwner}
+                      onClick={() =>
+                        void runAction(async () => {
+                          await pesananApi.kirim(activePoId);
+                          await syncFromBackend();
+                        }, "PO berhasil dikirim ke supplier.")
+                      }
+                      className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint px-3.5 text-[12px] font-semibold disabled:opacity-45"
+                    >
+                      Kirim PO (Pasca-ACC)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || !activePoId}
+                      onClick={() =>
+                        void runAction(async () => {
+                          await pesananApi.penerimaan(activePoId, {});
+                          await syncFromBackend();
+                        }, "Penerimaan PO dicatat sebagai draf impor stok.")
+                      }
+                      className="min-h-[38px] rounded-full bg-mint-ink px-3.5 text-[12px] font-semibold text-mint-on-dark disabled:opacity-45"
+                    >
+                      Catat Penerimaan
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || !activePoId || !isOwner}
+                      onClick={() =>
+                        void runAction(async () => {
+                          await pesananApi.batal(activePoId);
+                          await syncFromBackend();
+                        }, "Pesanan dibatalkan.")
+                      }
+                      className="min-h-[38px] rounded-full border border-mint-outline bg-mint-card px-3.5 text-[12px] font-semibold text-mint-muted disabled:opacity-45"
+                    >
+                      Batalkan PO
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* TAB 4: MASTER DATA & HPP SNAPSHOT */}
+          {activeTab === "master" && (
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+              {/* Master Bahan */}
+              <section className="flex flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]">
+                <h1 className="font-display text-[19px] font-bold text-mint-ink">
+                  Master Bahan ({liveBahan.length})
+                </h1>
+
+                <form onSubmit={handleCreateBahan} className="flex flex-col gap-2">
+                  <input
+                    aria-label="Nama bahan baru"
+                    type="text"
+                    required
+                    value={newBahanNama}
+                    onChange={(e) => setNewBahanNama(e.target.value)}
+                    placeholder="Nama bahan baru"
+                    className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      aria-label="Kategori bahan"
+                      type="text"
+                      value={newBahanKategori}
+                      onChange={(e) => setNewBahanKategori(e.target.value)}
+                      placeholder="Kategori"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
+                    />
+                    <select
+                      aria-label="Satuan dasar bahan"
+                      value={newBahanUnit}
+                      onChange={(e) =>
+                        setNewBahanUnit(e.target.value as BaseUnit)
+                      }
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
+                    >
+                      <option value="gram">gram</option>
+                      <option value="ml">ml</option>
+                      <option value="pcs">pcs</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      aria-label="Stok minimum"
+                      type="number"
+                      value={newBahanMin}
+                      onChange={(e) => setNewBahanMin(e.target.value)}
+                      placeholder="Stok min"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
+                    />
+                    <input
+                      aria-label="Umur simpan default (hari)"
+                      type="number"
+                      value={newBahanUmur}
+                      onChange={(e) => setNewBahanUmur(e.target.value)}
+                      placeholder="Umur hari"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={busy || !isOwner}
+                    className="min-h-[40px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
+                  >
+                    Tambah Bahan
+                  </button>
+                </form>
+
+                {/* Alias & Konversi */}
+                <div className="flex flex-col gap-2 border-t border-mint-outline pt-3">
+                  <span className="text-[12px] font-bold text-mint-muted">
+                    Alias &amp; Konversi Satuan
+                  </span>
+                  <select
+                    aria-label="Pilih bahan untuk alias atau konversi"
+                    value={aliasBahanId}
+                    onChange={(e) => setAliasBahanId(e.target.value)}
+                    className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
+                  >
+                    <option value="">Pilih bahan</option>
+                    {liveBahan.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.nama} (v{b.version})
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex gap-1.5">
+                    <input
+                      aria-label="Nama alias bahan"
+                      type="text"
+                      value={aliasText}
+                      onChange={(e) => setAliasText(e.target.value)}
+                      placeholder="Alias nota (mis: ayam dada)"
+                      className="min-h-[38px] flex-1 rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy || !isOwner || !aliasBahanId || !aliasText.trim()}
+                      onClick={() =>
+                        void runAction(async () => {
+                          await bahanApi.addAlias(
+                            aliasBahanId,
+                            aliasText.trim()
+                          );
+                          setAliasText("");
+                        }, "Alias bahan ditambahkan.")
+                      }
+                      className="rounded-full border border-mint-ink px-3 text-[12px] font-semibold disabled:opacity-45"
+                    >
+                      +Alias
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <input
+                      aria-label="Satuan konversi"
+                      type="text"
+                      value={konvSatuan}
+                      onChange={(e) => setKonvSatuan(e.target.value)}
+                      placeholder="kg / ikat"
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
+                    />
+                    <input
+                      aria-label="Faktor ke satuan dasar"
+                      type="number"
+                      value={konvFaktor}
+                      onChange={(e) => setKonvFaktor(e.target.value)}
+                      placeholder="1000"
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy || !isOwner || !aliasBahanId}
+                      onClick={() =>
+                        void runAction(async () => {
+                          await bahanApi.addKonversi(
+                            aliasBahanId,
+                            konvSatuan,
+                            Number(konvFaktor) || 1
+                          );
+                        }, "Konversi satuan disimpan.")
+                      }
+                      className="rounded-full border border-mint-ink bg-spring-mint text-[12px] font-semibold disabled:opacity-45"
+                    >
+                      +Konversi
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              {/* Master Menu & Resep + HPP Snapshot */}
+              <section className="flex flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]">
+                <h2 className="font-display text-[19px] font-bold text-mint-ink">
+                  Master Menu &amp; Resep ({liveMenus.length})
+                </h2>
+
+                <form onSubmit={handleCreateMenu} className="flex flex-col gap-2">
+                  <input
+                    aria-label="Nama menu baru"
+                    type="text"
+                    required
+                    value={newMenuNama}
+                    onChange={(e) => setNewMenuNama(e.target.value)}
+                    placeholder="Nama menu baru"
+                    className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      aria-label="Kategori menu"
+                      type="text"
+                      value={newMenuKategori}
+                      onChange={(e) => setNewMenuKategori(e.target.value)}
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-2 text-[12px]"
+                    />
+                    <input
+                      aria-label="Harga jual Rp"
+                      type="number"
+                      value={newMenuHarga}
+                      onChange={(e) => setNewMenuHarga(e.target.value)}
+                      placeholder="Harga"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-2 text-[12px]"
+                    />
+                    <input
+                      aria-label="Target margin persen"
+                      type="number"
+                      value={newMenuMargin}
+                      onChange={(e) => setNewMenuMargin(e.target.value)}
+                      placeholder="Margin %"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-2 text-[12px]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={busy || !isOwner}
+                    className="min-h-[40px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
+                  >
+                    Tambah Menu
+                  </button>
+                </form>
+
+                {/* Tambah/Update Resep */}
+                <div className="flex flex-col gap-2 border-t border-mint-outline pt-3">
+                  <span className="text-[12px] font-bold text-mint-muted">
+                    Atur Komposisi Resep Menu
+                  </span>
+                  <select
+                    aria-label="Pilih menu resep"
+                    value={resepMenuId}
+                    onChange={(e) => setResepMenuId(e.target.value)}
+                    className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
+                  >
+                    <option value="">Pilih menu</option>
+                    {liveMenus.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nama} ({formatRupiah(m.hargaJual)})
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Pilih bahan resep"
+                    value={resepBahanId}
+                    onChange={(e) => setResepBahanId(e.target.value)}
+                    className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
+                  >
+                    <option value="">Pilih bahan</option>
+                    {liveBahan.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.nama} ({b.satuanDasar})
+                      </option>
+                    ))}
+                  </select>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <input
+                      aria-label="Takaran bahan resep"
+                      type="number"
+                      value={resepQty}
+                      onChange={(e) => setResepQty(e.target.value)}
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
+                    />
+                    <select
+                      aria-label="Satuan dasar resep"
+                      value={resepUnit}
+                      onChange={(e) => setResepUnit(e.target.value as BaseUnit)}
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
+                    >
+                      <option value="gram">gram</option>
+                      <option value="ml">ml</option>
+                      <option value="pcs">pcs</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={busy || !isOwner || !resepMenuId || !resepBahanId}
+                      onClick={() =>
+                        void runAction(async () => {
+                          await menuApi.updateResep(resepMenuId, [
+                            {
+                              bahanId: resepBahanId,
+                              qty: Number(resepQty) || 100,
+                              satuanDasar: resepUnit,
+                            },
+                          ]);
+                          await syncFromBackend();
+                        }, "Komposisi resep berhasil diperbarui.")
+                      }
+                      className="rounded-full border border-mint-ink bg-spring-mint text-[12px] font-semibold disabled:opacity-45"
+                    >
+                      Simpan
+                    </button>
+                  </div>
+                </div>
+
+                {/* HPP Snapshots */}
+                {hppSnapshots.length > 0 && (
+                  <div className="border-t border-mint-outline pt-3 text-[12px]">
+                    <span className="font-bold text-mint-muted">
+                      Snapshot HPP Terakhir ({hppSnapshots.length})
+                    </span>
+                    <ul className="mt-1.5 flex max-h-[120px] flex-col gap-1 overflow-y-auto">
+                      {hppSnapshots.slice(0, 6).map((s) => (
+                        <li
+                          key={s.id}
+                          className="flex justify-between rounded-[10px] bg-mint-subtle px-2.5 py-1"
+                        >
+                          <span className="truncate">{s.menuNama ?? s.menuId}</span>
+                          <span className="font-bold tabular-nums">
+                            {formatRupiah(s.hppPerPorsi)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </section>
+
+              {/* Master Supplier */}
+              <section className="flex flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]">
+                <h2 className="font-display text-[19px] font-bold text-mint-ink">
+                  Master Supplier ({liveSuppliers.length})
+                </h2>
+
+                <form onSubmit={handleCreateSupplier} className="flex flex-col gap-2">
+                  <input
+                    aria-label="Nama supplier baru"
+                    type="text"
+                    required
+                    value={newSupNama}
+                    onChange={(e) => setNewSupNama(e.target.value)}
+                    placeholder="Nama supplier"
+                    className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
+                  />
+                  <input
+                    aria-label="Kontak WhatsApp supplier"
+                    type="text"
+                    value={newSupWa}
+                    onChange={(e) => setNewSupWa(e.target.value)}
+                    placeholder="Kontak WA (628...)"
+                    className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
+                  />
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <input
+                      aria-label="Lead time hari"
+                      type="number"
+                      value={newSupLead}
+                      onChange={(e) => setNewSupLead(e.target.value)}
+                      placeholder="Lead (h)"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-2 text-[12px]"
+                    />
+                    <input
+                      aria-label="Minimum order Rp"
+                      type="number"
+                      value={newSupMinOrder}
+                      onChange={(e) => setNewSupMinOrder(e.target.value)}
+                      placeholder="Min Order"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-2 text-[12px]"
+                    />
+                    <input
+                      aria-label="Biaya kirim Rp"
+                      type="number"
+                      value={newSupOngkir}
+                      onChange={(e) => setNewSupOngkir(e.target.value)}
+                      placeholder="Ongkir"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-2 text-[12px]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={busy || !isOwner}
+                    className="min-h-[40px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
+                  >
+                    Tambah Supplier
+                  </button>
+                </form>
+
+                {/* Harga Kemasan Supplier */}
+                <div className="flex flex-col gap-2 border-t border-mint-outline pt-3">
+                  <span className="text-[12px] font-bold text-mint-muted">
+                    Catat Harga Bahan Supplier
+                  </span>
+                  <select
+                    aria-label="Pilih supplier harga"
+                    value={supHargaSupId}
+                    onChange={(e) => setSupHargaSupId(e.target.value)}
+                    className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
+                  >
+                    <option value="">Pilih supplier</option>
+                    {liveSuppliers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nama}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Pilih bahan harga supplier"
+                    value={supHargaBahanId}
+                    onChange={(e) => setSupHargaBahanId(e.target.value)}
+                    className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
+                  >
+                    <option value="">Pilih bahan</option>
+                    {liveBahan.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.nama}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <input
+                      aria-label="Harga kemasan Rp"
+                      type="number"
+                      value={supHargaNominal}
+                      onChange={(e) => setSupHargaNominal(e.target.value)}
+                      placeholder="Harga Rp"
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
+                    />
+                    <input
+                      aria-label="Satuan kemasan"
+                      type="text"
+                      value={supHargaKemasan}
+                      onChange={(e) => setSupHargaKemasan(e.target.value)}
+                      placeholder="kg / karung"
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
+                    />
+                    <input
+                      aria-label="Isi kemasan dalam satuan dasar"
+                      type="number"
+                      value={supHargaIsiDasar}
+                      onChange={(e) => setSupHargaIsiDasar(e.target.value)}
+                      placeholder="Isi dasar"
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !isOwner || !supHargaSupId || !supHargaBahanId}
+                    onClick={() =>
+                      void runAction(async () => {
+                        await supplierApi.addHarga(supHargaSupId, {
+                          bahanId: supHargaBahanId,
+                          harga: Number(supHargaNominal) || 0,
+                          satuanKemasan: supHargaKemasan,
+                          isiKemasanSatuanDasar: Number(supHargaIsiDasar) || 1000,
+                        });
+                        await syncFromBackend();
+                      }, "Harga supplier berhasil dicatat.")
+                    }
+                    className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint text-[12px] font-semibold disabled:opacity-45"
+                  >
+                    Simpan Harga Supplier
+                  </button>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* TAB 5: PENGATURAN, STAF & AUDIT */}
+          {activeTab === "sistem" && (
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              {/* Pengaturan & Health */}
+              <section className="flex flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h1 className="font-display text-[19px] font-bold text-mint-ink">
+                    Pengaturan Warung
+                  </h1>
+                  {healthText && (
+                    <span className="rounded-full bg-spring-mint px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
+                      API: {healthText}
+                    </span>
+                  )}
+                </div>
+
+                <form onSubmit={handleSavePengaturan} className="flex flex-col gap-2.5">
+                  <label htmlFor="pengaturan-json" className="text-[12px] font-semibold">
+                    Konfigurasi JSON (GET/PATCH /api/v1/pengaturan)
+                  </label>
+                  <textarea
+                    id="pengaturan-json"
+                    rows={8}
+                    value={pengaturanJson}
+                    onChange={(e) => setPengaturanJson(e.target.value)}
+                    className="rounded-[12px] border border-mint-outline bg-mint-subtle p-3 font-mono text-[12px]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy || !isOwner}
+                    className="min-h-[42px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
+                  >
+                    {isOwner ? "Simpan Pengaturan" : "Khusus Pemilik"}
+                  </button>
+                </form>
+
+                {/* Manajemen Staf */}
+                <div className="mt-2 flex flex-col gap-2.5 border-t border-mint-outline pt-4">
+                  <h2 className="font-display text-[17px] font-bold text-mint-ink">
+                    Kelola Akun Staf &amp; Pemilik
+                  </h2>
+                  <form onSubmit={handleCreateStaff} className="flex flex-col gap-2">
+                    <input
+                      aria-label="Nama staf baru"
+                      type="text"
+                      required
+                      value={staffNama}
+                      onChange={(e) => setStaffNama(e.target.value)}
+                      placeholder="Nama lengkap"
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-3 text-[12px]"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        aria-label="Email staf baru"
+                        type="email"
+                        required
+                        value={staffEmail}
+                        onChange={(e) => setStaffEmail(e.target.value)}
+                        placeholder="staf@warung.id"
+                        className="min-h-[38px] rounded-[10px] border border-mint-outline px-3 text-[12px]"
+                      />
+                      <input
+                        aria-label="Kata sandi staf baru"
+                        type="password"
+                        required
+                        minLength={8}
+                        value={staffPass}
+                        onChange={(e) => setStaffPass(e.target.value)}
+                        placeholder="Sandi (min 8)"
+                        className="min-h-[38px] rounded-[10px] border border-mint-outline px-3 text-[12px]"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        aria-label="Peran akun"
+                        value={staffPeran}
+                        onChange={(e) =>
+                          setStaffPeran(e.target.value as "staf" | "pemilik")
+                        }
+                        className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
+                      >
+                        <option value="staf">Staf Dapur</option>
+                        <option value="pemilik">Pemilik</option>
+                      </select>
+                      <input
+                        aria-label="Kontak staf"
+                        type="text"
+                        value={staffKontak}
+                        onChange={(e) => setStaffKontak(e.target.value)}
+                        placeholder="WA (opsional)"
+                        className="min-h-[38px] rounded-[10px] border border-mint-outline px-3 text-[12px]"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={busy || !isOwner}
+                      className="min-h-[40px] rounded-[28px] border border-mint-ink bg-spring-mint text-[13px] font-semibold text-mint-ink disabled:opacity-45"
+                    >
+                      Buat Akun Pengguna
+                    </button>
+                  </form>
+
+                  <div className="flex gap-1.5 pt-1">
+                    <input
+                      aria-label="ID pengguna untuk ubah status"
+                      type="text"
+                      value={toggleUserId}
+                      onChange={(e) => setToggleUserId(e.target.value)}
+                      placeholder="User ID (UUID)"
+                      className="min-h-[36px] flex-1 rounded-[10px] border border-mint-outline px-2.5 font-mono text-[11px]"
+                    />
+                    <select
+                      aria-label="Status aktif pengguna"
+                      value={toggleUserAktif ? "true" : "false"}
+                      onChange={(e) =>
+                        setToggleUserAktif(e.target.value === "true")
+                      }
+                      className="min-h-[36px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
+                    >
+                      <option value="true">Aktifkan</option>
+                      <option value="false">Nonaktifkan</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={busy || !isOwner || !toggleUserId.trim()}
+                      onClick={() =>
+                        void runAction(async () => {
+                          await authApi.updateUserStatus(
+                            toggleUserId.trim(),
+                            toggleUserAktif
+                          );
+                        }, "Status pengguna berhasil diperbarui.")
+                      }
+                      className="rounded-full bg-mint-ink px-3 text-[12px] font-semibold text-mint-on-dark disabled:opacity-45"
+                    >
+                      Ubah
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              {/* Audit Trail */}
+              <section className="flex flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-7">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-[19px] font-bold text-mint-ink">
+                      Audit Trail &amp; Verifikasi Integritas
+                    </h2>
+                    <p className="text-[12px] text-mint-muted">
+                      Khusus Pemilik: GET /api/v1/audit dan GET /api/v1/audit/verify.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !isOwner}
+                    onClick={() =>
+                      void runAction(async () => {
+                        const v = await auditApi.verify();
+                        setAuditVerifyMsg(
+                          v.valid === false
+                            ? "Peringatan: ditemukan ketidaksesuaian rantai hash audit."
+                            : `Integritas audit terverifikasi (${v.checked ?? auditLogs.length} entri valid).`
+                        );
+                      })
+                    }
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink disabled:opacity-45"
+                  >
+                    <ShieldCheck size={15} weight="bold" aria-hidden="true" />
+                    <span>Verifikasi Rantai Audit</span>
+                  </button>
+                </div>
+
+                {auditVerifyMsg && (
+                  <div className="rounded-[14px] border border-mint-ink bg-mint-canvas px-3.5 py-2 text-[12px] font-semibold text-mint-ink">
+                    {auditVerifyMsg}
+                  </div>
+                )}
+
+                <div className="flex gap-2">
+                  <input
+                    aria-label="Filter aksi audit"
+                    type="text"
+                    value={auditFilterAksi}
+                    onChange={(e) => setAuditFilterAksi(e.target.value)}
+                    placeholder="Filter berdasarkan aksi (mis: APPROVAL_DECIDED)"
+                    className="min-h-[40px] flex-1 rounded-[12px] border border-mint-outline px-3 text-[13px]"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || !isOwner}
+                    onClick={() =>
+                      void runAction(async () => {
+                        const res = await auditApi.list({
+                          limit: 30,
+                          aksi: auditFilterAksi || undefined,
+                        });
+                        setAuditLogs(extractArray(res));
+                      })
+                    }
+                    className="min-h-[40px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-45"
+                  >
+                    {busy ? (
+                      <CircleNotch size={15} className="animate-spin" />
+                    ) : (
+                      "Muat"
+                    )}
+                  </button>
+                </div>
+
+                {auditLogs.length === 0 ? (
+                  <p className="rounded-[16px] border border-mint-outline bg-mint-subtle p-5 text-center text-[13px] text-mint-muted">
+                    {isOwner
+                      ? "Belum ada catatan audit yang cocok."
+                      : "Catatan audit hanya tersedia untuk akun Pemilik."}
+                  </p>
+                ) : (
+                  <div className="flex max-h-[420px] flex-col gap-2 overflow-y-auto pr-1">
+                    {auditLogs.map((log) => (
+                      <div
+                        key={log.id}
+                        className="flex flex-col gap-1 rounded-[14px] border border-mint-outline bg-mint-subtle px-3.5 py-2.5 text-[12px]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-mint-ink">
+                            {log.aksi ?? "ACTION"} · {log.entitas ?? "-"}
+                          </span>
+                          <span className="text-[11px] text-mint-muted">
+                            {log.createdAt?.slice(0, 19).replace("T", " ") ?? ""}
+                          </span>
+                        </div>
+                        {log.ringkasan && (
+                          <p className="text-mint-muted">{log.ringkasan}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

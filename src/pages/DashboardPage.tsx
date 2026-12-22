@@ -1,25 +1,41 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowCounterClockwise,
   ArrowLeft,
   ArrowRight,
+  ArrowsClockwise,
   Calculator,
   CaretLeft,
   CaretRight,
   CheckCircle,
   Checks,
   CircleNotch,
+  Cpu,
+  Lock,
   MagnifyingGlass,
   Minus,
   Plus,
   Receipt,
   ShieldCheck,
+  SignIn,
+  SignOut,
+  SlidersHorizontal,
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
+import { useAuth } from "../context/AuthContext";
 import { useWarung } from "../context/WarungContext";
 import { RecipeDropdown } from "../components/RecipeDropdown";
+import { NotaImportModal } from "../components/NotaImportModal";
+import { AgentRunnerModal } from "../components/AgentRunnerModal";
+import { getFriendlyErrorMessage } from "../lib/apiClient";
+import {
+  hargaApi,
+  type ApprovalDecision,
+  type ApprovalDto,
+  type HppMethod,
+} from "../lib/siamuApi";
 import {
   WARUNG_PROFILE,
   calculateSupplierTotal,
@@ -44,14 +60,39 @@ function getStockTag(item: IngredientItem): {
   return { label: "Aman", highlighted: false };
 }
 
+function getApprovalLabel(item: ApprovalDto): string {
+  const kind = (item.jenisAksi ?? item.tipe ?? item.entitas ?? "").toLowerCase();
+  if (kind.includes("pesanan") || kind.includes("po")) {
+    return "Gerbang 1 · PO Supplier";
+  }
+  if (kind.includes("harga")) {
+    return "Gerbang 2 · Harga Jual";
+  }
+  if (kind.includes("konten") || kind.includes("publikasi")) {
+    return "Gerbang 3 · Publikasi";
+  }
+  return item.jenisAksi || item.entitas || "Approval Pemilik";
+}
+
 export function DashboardPage() {
+  const navigate = useNavigate();
+  const { user, isAuthenticated, isOwner, logout } = useAuth();
   const {
+    dataSource,
+    loadingLive,
+    liveError,
+    lastSyncedAt,
     ingredients,
     recipes,
     suppliers,
     poGate,
     priceProposals,
     publishGate,
+    liveApprovals,
+    liveHppMethod,
+    syncFromBackend,
+    calculateLiveHpp,
+    decideAndExecuteApproval,
     importSimulatedNota,
     selectSupplierForPo,
     decidePoGate,
@@ -71,11 +112,17 @@ export function DashboardPage() {
   const [portions, setPortions] = useState<number>(40);
   const [targetMargin, setTargetMargin] = useState<number>(40);
 
-  const [scanState, setScanState] = useState<
-    "idle" | "loading" | "done" | "error"
-  >("idle");
-  const [scanMessage, setScanMessage] = useState<string>("");
+  const [notaModalOpen, setNotaModalOpen] = useState(false);
+  const [agentModalOpen, setAgentModalOpen] = useState(false);
+
+  const [bannerState, setBannerState] = useState<"idle" | "ok" | "error">("idle");
+  const [bannerMessage, setBannerMessage] = useState<string>("");
   const [recentScannedIds, setRecentScannedIds] = useState<string[]>([]);
+
+  const [hppBusy, setHppBusy] = useState(false);
+  const [priceBusy, setPriceBusy] = useState(false);
+  const [approvalBusyId, setApprovalBusyId] = useState<string | null>(null);
+  const [approvalNote, setApprovalNote] = useState<string>("");
 
   const [gate2ApprovedLocal, setGate2ApprovedLocal] = useState<boolean>(() =>
     priceProposals.every((p) => p.keputusan === "disetujui")
@@ -86,7 +133,8 @@ export function DashboardPage() {
     [recipes, selectedRecipeId]
   );
 
-  // Filtered & sorted stock items (by mode + name search)
+  const canApproveHitl = !isAuthenticated || isOwner;
+
   const filteredStock = useMemo(() => {
     const urgencyRank = { kritis: 0, segera: 1, aman: 2 } as const;
     const query = stockSearch.trim().toLowerCase();
@@ -132,9 +180,8 @@ export function DashboardPage() {
     [ingredients]
   );
 
-  // Deterministic HPP & selling price calculation
   const calc = useMemo(() => {
-    const hppPerPortion = activeRecipe.hppPerPorsi;
+    const hppPerPortion = activeRecipe?.hppPerPorsi ?? 0;
     const rawSellingPrice = hppPerPortion / (1 - targetMargin / 100);
     const suggestedPrice = Math.ceil(rawSellingPrice / 500) * 500;
     const estNetProfit = (suggestedPrice - hppPerPortion) * portions;
@@ -146,13 +193,12 @@ export function DashboardPage() {
     };
   }, [activeRecipe, portions, targetMargin]);
 
-  // Supplier comparison for Gate 1
   const supplierComparisons = useMemo(() => {
     const list = suppliers.map((s) => ({
       supplier: s,
       totals: calculateSupplierTotal(s),
     }));
-    const maxTotal = Math.max(...list.map((x) => x.totals.total));
+    const maxTotal = Math.max(0, ...list.map((x) => x.totals.total));
     return { list, maxTotal };
   }, [suppliers]);
 
@@ -161,12 +207,13 @@ export function DashboardPage() {
       (s) => s.supplier.id === poGate.selectedSupplierId
     ) ?? supplierComparisons.list[0];
 
-  const poSavings = Math.max(
-    0,
-    supplierComparisons.maxTotal - selectedSupplierEntry.totals.total
-  );
+  const poSavings = selectedSupplierEntry
+    ? Math.max(
+        0,
+        supplierComparisons.maxTotal - selectedSupplierEntry.totals.total
+      )
+    : 0;
 
-  // Gate statuses
   const gate1Approved = poGate.status === "disetujui";
   const gate2Approved =
     gate2ApprovedLocal ||
@@ -178,6 +225,11 @@ export function DashboardPage() {
     (gate1Approved ? 1 : 0) +
     (gate2Approved ? 1 : 0) +
     (gate3Approved ? 1 : 0);
+
+  const showBanner = (state: "ok" | "error", msg: string) => {
+    setBannerState(state);
+    setBannerMessage(msg);
+  };
 
   const updatePortions = (next: number) => {
     setPortions(Math.min(100, Math.max(10, next)));
@@ -199,31 +251,87 @@ export function DashboardPage() {
     setExpandedStockId(null);
   };
 
-  const handleScanNota = () => {
-    if (scanState === "loading") return;
-    setScanState("loading");
-    setScanMessage("Memindai nota pasar...");
+  const handleDemoScanFallback = () => {
+    try {
+      const added = importSimulatedNota();
+      setRecentScannedIds(added.map((a) => a.id));
+      setStockSearch("");
+      setStockPage(1);
+      showBanner(
+        "ok",
+        `Nota masuk (Demo): ${added
+          .map((a) => a.nama.replace(" (Nota Pagi)", ""))
+          .join(" & ")} ditambahkan.`
+      );
+    } catch {
+      showBanner("error", "Gagal memindai nota demo. Coba ulang.");
+    }
+  };
 
-    window.setTimeout(() => {
-      try {
-        const added = importSimulatedNota();
-        setRecentScannedIds(added.map((a) => a.id));
-        setStockSearch("");
-        setStockPage(1);
-        setScanState("done");
-        setScanMessage(
-          `Nota masuk: ${added
-            .map((a) => a.nama.replace(" (Nota Pagi)", ""))
-            .join(" & ")} ditambahkan.`
-        );
-      } catch {
-        setScanState("error");
-        setScanMessage("Gagal memindai nota. Coba klik ulang.");
-      }
-    }, 480);
+  const handleRecalcLiveHpp = async (method: HppMethod) => {
+    if (!activeRecipe || dataSource !== "live") return;
+    setHppBusy(true);
+    try {
+      await calculateLiveHpp([activeRecipe.id], method);
+      showBanner(
+        "ok",
+        `HPP ${activeRecipe.nama} dihitung ulang dengan metode ${method}.`
+      );
+    } catch (err) {
+      showBanner("error", getFriendlyErrorMessage(err));
+    } finally {
+      setHppBusy(false);
+    }
+  };
+
+  const handleProposeLivePrice = async () => {
+    if (!activeRecipe || dataSource !== "live") return;
+    setPriceBusy(true);
+    try {
+      const created = await hargaApi.createPermintaan({
+        menuId: activeRecipe.id,
+        hargaBaru: calc.suggestedPrice,
+        alasan: `Penyesuaian margin target ${targetMargin}% dari kalkulator HPP`,
+      });
+      await hargaApi.ajukanApproval(created.id);
+      await syncFromBackend();
+      showBanner(
+        "ok",
+        `Usulan harga baru ${activeRecipe.nama} (${formatRupiah(calc.suggestedPrice)}) dikirim ke Gerbang Approval Pemilik.`
+      );
+    } catch (err) {
+      showBanner("error", getFriendlyErrorMessage(err));
+    } finally {
+      setPriceBusy(false);
+    }
+  };
+
+  const handleLiveApprovalDecision = async (
+    approvalId: string,
+    putusan: ApprovalDecision
+  ) => {
+    if (!isOwner) {
+      showBanner("error", "Aksi persetujuan HITL khusus untuk akun Pemilik.");
+      return;
+    }
+    setApprovalBusyId(approvalId);
+    try {
+      const res = await decideAndExecuteApproval(
+        approvalId,
+        putusan,
+        approvalNote
+      );
+      setApprovalNote("");
+      showBanner("ok", res.message);
+    } catch (err) {
+      showBanner("error", getFriendlyErrorMessage(err));
+    } finally {
+      setApprovalBusyId(null);
+    }
   };
 
   const handleToggleGate1 = () => {
+    if (!canApproveHitl) return;
     decidePoGate(
       gate1Approved ? "menunggu" : "disetujui",
       poGate.catatanPemilik
@@ -231,6 +339,7 @@ export function DashboardPage() {
   };
 
   const handleToggleGate2 = () => {
+    if (!canApproveHitl) return;
     const nextApproved = !gate2Approved;
     setGate2ApprovedLocal(nextApproved);
     priceProposals.forEach((proposal) => {
@@ -242,10 +351,12 @@ export function DashboardPage() {
   };
 
   const handleToggleGate3 = () => {
+    if (!canApproveHitl) return;
     decidePublishGate(gate3Approved ? "menunggu" : "disetujui");
   };
 
   const handleApproveAll = () => {
+    if (!canApproveHitl) return;
     if (!gate1Approved) {
       decidePoGate("disetujui", poGate.catatanPemilik);
     }
@@ -269,10 +380,15 @@ export function DashboardPage() {
     setSelectedRecipeId(recipes[0]?.id ?? "rec-01");
     setPortions(40);
     setTargetMargin(40);
-    setScanState("idle");
-    setScanMessage("");
+    setBannerState("idle");
+    setBannerMessage("");
     setRecentScannedIds([]);
     setGate2ApprovedLocal(false);
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/login");
   };
 
   return (
@@ -280,10 +396,10 @@ export function DashboardPage() {
       <div className="mx-auto flex min-h-[100dvh] lg:h-[100dvh] max-w-[1380px] flex-col gap-3 px-4 py-3.5 sm:px-6 lg:py-4">
         {/* Top Contextual Header */}
         <header className="lp-reveal flex shrink-0 flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
             <Link
               to="/"
-              className="inline-flex min-h-[42px] items-center gap-2.5 rounded-[28px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint-ink"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-[28px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint-ink"
             >
               <img
                 src="/icons/logo-256.png"
@@ -299,87 +415,159 @@ export function DashboardPage() {
               </span>
             </Link>
 
-            <span className="inline-flex items-center gap-2 rounded-full border border-mint-outline bg-mint-card px-3 py-1 text-[12px] font-semibold text-mint-ink">
-              <span>Demo Langsung · {WARUNG_PROFILE.nama}</span>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-semibold ${
+                dataSource === "live"
+                  ? "border-mint-ink bg-spring-mint text-mint-ink"
+                  : "border-mint-outline bg-mint-card text-mint-ink"
+              }`}
+            >
+              {loadingLive && (
+                <CircleNotch
+                  size={13}
+                  weight="bold"
+                  aria-hidden="true"
+                  className="animate-spin"
+                />
+              )}
+              <span>
+                {dataSource === "live" && user
+                  ? `Live API · ${user.nama} (${user.peran === "pemilik" ? "Pemilik" : "Staf"})${lastSyncedAt ? ` · ${lastSyncedAt}` : ""}`
+                  : `Demo Langsung · ${WARUNG_PROFILE.nama}`}
+              </span>
             </span>
 
-            {scanMessage && (
+            {(bannerMessage || liveError) && (
               <span
-                role="status"
+                role={
+                  bannerState === "error" || liveError ? "alert" : "status"
+                }
                 aria-live="polite"
-                className="dash-fade inline-flex items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint/70 px-3 py-1 text-[12px] font-semibold text-mint-ink"
+                className="dash-fade inline-flex max-w-[360px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint/70 px-3 py-1 text-[12px] font-semibold text-mint-ink"
               >
-                {scanState === "error" ? (
-                  <WarningCircle size={14} weight="bold" aria-hidden="true" />
+                {bannerState === "error" || liveError ? (
+                  <WarningCircle
+                    size={14}
+                    weight="bold"
+                    aria-hidden="true"
+                    className="shrink-0"
+                  />
                 ) : (
-                  <CheckCircle size={14} weight="bold" aria-hidden="true" />
+                  <CheckCircle
+                    size={14}
+                    weight="bold"
+                    aria-hidden="true"
+                    className="shrink-0"
+                  />
                 )}
-                <span>{scanMessage}</span>
-                <button
-                  type="button"
-                  aria-label="Tutup notifikasi scan"
-                  onClick={() => setScanMessage("")}
-                  className="ml-0.5 rounded-full p-0.5 hover:bg-mint-ink/10"
-                >
-                  <X size={12} weight="bold" aria-hidden="true" />
-                </button>
+                <span className="truncate">{bannerMessage || liveError}</span>
+                {bannerMessage && (
+                  <button
+                    type="button"
+                    aria-label="Tutup notifikasi"
+                    onClick={() => setBannerMessage("")}
+                    className="ml-0.5 rounded-full p-0.5 hover:bg-mint-ink/10"
+                  >
+                    <X size={12} weight="bold" aria-hidden="true" />
+                  </button>
+                )}
               </span>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <Link
               to="/"
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3.5 py-1.5 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle active:scale-[0.985] motion-reduce:transform-none"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 py-1.5 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle"
             >
-              <ArrowLeft size={15} weight="bold" aria-hidden="true" />
-              <span>Beranda</span>
+              <ArrowLeft size={14} weight="bold" aria-hidden="true" />
+              <span className="hidden sm:inline">Beranda</span>
+            </Link>
+
+            <Link
+              to="/operasional"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 py-1.5 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle"
+            >
+              <SlidersHorizontal size={14} weight="bold" aria-hidden="true" />
+              <span>Operasional</span>
             </Link>
 
             <Link
               to="/menu-hari-ini"
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3.5 py-1.5 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle active:scale-[0.985] motion-reduce:transform-none"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 py-1.5 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle"
             >
               <span>Menu Publik</span>
-              <ArrowRight size={14} weight="bold" aria-hidden="true" />
+              <ArrowRight size={13} weight="bold" aria-hidden="true" />
             </Link>
 
             <button
               type="button"
-              onClick={handleResetDemo}
-              aria-label="Reset data demo ke awal"
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3.5 py-1.5 text-[13px] font-semibold text-mint-muted transition-colors duration-150 hover:bg-mint-subtle hover:text-mint-ink active:scale-[0.985] motion-reduce:transform-none"
+              onClick={() => setAgentModalOpen(true)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] bg-mint-ink px-3.5 py-1.5 text-[13px] font-semibold text-mint-on-dark transition-colors duration-150 hover:bg-mint-ink-hover"
             >
-              <ArrowCounterClockwise
-                size={15}
-                weight="bold"
-                aria-hidden="true"
-              />
-              <span className="hidden sm:inline">Reset</span>
+              <Cpu size={15} weight="bold" aria-hidden="true" />
+              <span>Agen AI</span>
             </button>
 
             <button
               type="button"
-              onClick={handleScanNota}
-              disabled={scanState === "loading"}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[36px] border border-mint-ink bg-spring-mint px-4 py-1.5 text-[13px] font-semibold text-mint-ink transition-[background-color,transform] duration-150 ease-out hover:-translate-y-0.5 hover:bg-spring-mint-hover active:translate-y-0 active:scale-[0.985] disabled:opacity-70 motion-reduce:transform-none motion-reduce:transition-none"
+              onClick={() => setNotaModalOpen(true)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[36px] border border-mint-ink bg-spring-mint px-3.5 py-1.5 text-[13px] font-semibold text-mint-ink transition-[background-color,transform] duration-150 ease-out hover:-translate-y-0.5 hover:bg-spring-mint-hover active:translate-y-0 motion-reduce:transform-none"
             >
-              {scanState === "loading" ? (
-                <CircleNotch
-                  size={16}
-                  weight="bold"
-                  aria-hidden="true"
-                  className="animate-spin motion-reduce:animate-none"
-                />
-              ) : (
-                <Receipt size={16} weight="bold" aria-hidden="true" />
-              )}
-              <span>
-                {scanState === "loading"
-                  ? "Memindai..."
-                  : "Simulasi Scan Nota Baru"}
-              </span>
+              <Receipt size={15} weight="bold" aria-hidden="true" />
+              <span>Scan &amp; Impor Nota</span>
             </button>
+
+            {isAuthenticated ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void syncFromBackend()}
+                  disabled={loadingLive}
+                  aria-label="Muat ulang data dari server API"
+                  className="inline-flex min-h-[40px] items-center justify-center rounded-full border border-mint-outline bg-mint-card px-2.5 text-mint-ink hover:bg-mint-subtle disabled:opacity-50"
+                >
+                  <ArrowsClockwise
+                    size={15}
+                    weight="bold"
+                    aria-hidden="true"
+                    className={loadingLive ? "animate-spin" : ""}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  aria-label="Keluar dari akun"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 text-[13px] font-semibold text-mint-muted hover:bg-mint-subtle hover:text-mint-ink"
+                >
+                  <SignOut size={15} weight="bold" aria-hidden="true" />
+                  <span className="hidden md:inline">Keluar</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleResetDemo}
+                  aria-label="Reset data demo ke awal"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-[28px] border border-mint-outline bg-mint-card px-3 text-[13px] font-semibold text-mint-muted hover:bg-mint-subtle hover:text-mint-ink"
+                >
+                  <ArrowCounterClockwise
+                    size={14}
+                    weight="bold"
+                    aria-hidden="true"
+                  />
+                  <span className="hidden xl:inline">Reset</span>
+                </button>
+                <Link
+                  to="/login"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 text-[13px] font-semibold text-mint-ink hover:bg-mint-subtle"
+                >
+                  <SignIn size={15} weight="bold" aria-hidden="true" />
+                  <span>Masuk</span>
+                </Link>
+              </>
+            )}
           </div>
         </header>
 
@@ -471,11 +659,13 @@ export function DashboardPage() {
                 </div>
               </header>
 
-              {/* Paginated Stock List (4 items per page, zero vertical expansion) */}
+              {/* Paginated Stock List */}
               {paginatedStock.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-[20px] border border-mint-outline bg-mint-subtle p-4 text-center">
                   <p className="text-[13px] font-medium text-mint-muted">
-                    Stok &ldquo;{stockSearch}&rdquo; tidak ditemukan.
+                    {stockSearch
+                      ? `Stok "${stockSearch}" tidak ditemukan.`
+                      : "Belum ada stok pada filter ini."}
                   </p>
                   <button
                     type="button"
@@ -545,7 +735,6 @@ export function DashboardPage() {
                           </span>
                         </div>
 
-                        {/* Full title popover revealed on hover, focus, or click without changing card height */}
                         <span
                           role="tooltip"
                           className={`pointer-events-none absolute inset-x-2.5 bottom-2 z-20 rounded-[12px] bg-mint-ink px-2.5 py-1.5 text-[12px] font-semibold leading-snug text-mint-on-dark shadow-[0_6px_16px_rgba(0,0,0,0.18)] transition-opacity duration-150 ${
@@ -611,10 +800,40 @@ export function DashboardPage() {
                   <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-spring-mint font-body text-[12px] font-bold leading-none tabular-nums text-mint-ink">
                     02
                   </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-mint-outline bg-mint-subtle px-2.5 py-1 text-[12px] font-bold text-mint-ink">
-                    <Calculator size={14} weight="bold" aria-hidden="true" />
-                    <span>100% Deterministik</span>
-                  </span>
+                  {dataSource === "live" ? (
+                    <div
+                      role="group"
+                      aria-label="Metode hitung HPP"
+                      className="inline-flex items-center gap-1 rounded-full border border-mint-outline bg-mint-subtle p-0.5"
+                    >
+                      {(
+                        [
+                          { id: "FEFO_BATCH", label: "FEFO" },
+                          { id: "WEIGHTED_AVG", label: "Avg" },
+                          { id: "LAST_PURCHASE", label: "Terakhir" },
+                        ] as const
+                      ).map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          disabled={hppBusy}
+                          onClick={() => void handleRecalcLiveHpp(m.id)}
+                          className={`min-h-[28px] rounded-full px-2.5 text-[11px] font-bold transition-colors ${
+                            liveHppMethod === m.id
+                              ? "bg-mint-ink text-mint-on-dark"
+                              : "text-mint-muted hover:text-mint-ink"
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-mint-outline bg-mint-subtle px-2.5 py-1 text-[12px] font-bold text-mint-ink">
+                      <Calculator size={14} weight="bold" aria-hidden="true" />
+                      <span>100% Deterministik</span>
+                    </span>
+                  )}
                 </div>
                 <div>
                   <h2 className="font-display text-[19px] font-bold leading-[1.2] tracking-[-0.01em] text-mint-ink">
@@ -626,12 +845,13 @@ export function DashboardPage() {
                 </div>
               </header>
 
-              {/* Custom Spring-Mint 12-Recipe Selector (single-row, replaces system select) */}
-              <RecipeDropdown
-                recipes={recipes}
-                activeRecipe={activeRecipe}
-                onSelect={setSelectedRecipeId}
-              />
+              {activeRecipe && (
+                <RecipeDropdown
+                  recipes={recipes}
+                  activeRecipe={activeRecipe}
+                  onSelect={setSelectedRecipeId}
+                />
+              )}
 
               {/* Interactive Sliders + Stepper Controls */}
               <div className="grid shrink-0 grid-cols-1 gap-2.5 rounded-[18px] border border-mint-outline bg-mint-subtle px-3.5 py-2 sm:grid-cols-2">
@@ -737,10 +957,10 @@ export function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody
-                    key={activeRecipe.id}
+                    key={activeRecipe?.id ?? "empty"}
                     className="divide-y divide-mint-outline"
                   >
-                    {activeRecipe.rincianHpp.map((row) => (
+                    {(activeRecipe?.rincianHpp ?? []).map((row) => (
                       <tr key={row.bahan}>
                         <td className="py-2 pr-2 text-[13px] font-medium text-mint-ink">
                           {row.bahan}
@@ -757,7 +977,7 @@ export function DashboardPage() {
                 </table>
               </div>
 
-              {/* Compact KPI Summary (Primary Pair + Single Meta Strip) */}
+              {/* Compact KPI Summary */}
               <div className="mt-auto flex shrink-0 flex-col gap-1.5">
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-[16px] border border-mint-outline bg-mint-subtle px-3.5 py-2">
@@ -786,14 +1006,25 @@ export function DashboardPage() {
                       {formatRupiah(calc.estNetProfit)}
                     </strong>
                   </span>
-                  <span className="font-medium text-mint-muted">
-                    Bahan Kritis:{" "}
-                    <strong className="font-display text-[13px] font-bold tabular-nums text-mint-ink">
-                      {activeRecipe.bahanKritisTerpakai.length > 0
-                        ? `${activeRecipe.bahanKritisTerpakai.length} bahan`
-                        : "Reguler"}
-                    </strong>
-                  </span>
+                  {dataSource === "live" && isOwner ? (
+                    <button
+                      type="button"
+                      disabled={priceBusy}
+                      onClick={() => void handleProposeLivePrice()}
+                      className="min-h-[28px] rounded-full bg-mint-ink px-3 text-[11px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-60"
+                    >
+                      {priceBusy ? "Mengajukan..." : "Ajukan Harga ke HITL"}
+                    </button>
+                  ) : (
+                    <span className="font-medium text-mint-muted">
+                      Bahan Kritis:{" "}
+                      <strong className="font-display text-[13px] font-bold tabular-nums text-mint-ink">
+                        {(activeRecipe?.bahanKritisTerpakai.length ?? 0) > 0
+                          ? `${activeRecipe?.bahanKritisTerpakai.length} bahan`
+                          : "Reguler"}
+                      </strong>
+                    </span>
+                  )}
                 </div>
               </div>
             </article>
@@ -811,14 +1042,20 @@ export function DashboardPage() {
                     03
                   </span>
                   <span
-                    key={approvedCount}
+                    key={dataSource === "live" ? liveApprovals.length : approvedCount}
                     className={`dash-pop rounded-full px-3 py-0.5 text-[12px] font-bold tabular-nums ${
-                      approvedCount === 3
-                        ? "border border-mint-ink bg-spring-mint text-mint-ink"
-                        : "border border-mint-outline bg-mint-subtle text-mint-ink"
+                      dataSource === "live"
+                        ? liveApprovals.length === 0
+                          ? "border border-mint-ink bg-spring-mint text-mint-ink"
+                          : "border border-mint-outline bg-mint-subtle text-mint-ink"
+                        : approvedCount === 3
+                          ? "border border-mint-ink bg-spring-mint text-mint-ink"
+                          : "border border-mint-outline bg-mint-subtle text-mint-ink"
                     }`}
                   >
-                    {approvedCount} / 3
+                    {dataSource === "live"
+                      ? `${liveApprovals.length} menunggu`
+                      : `${approvedCount} / 3`}
                   </span>
                 </div>
                 <div>
@@ -826,231 +1063,369 @@ export function DashboardPage() {
                     3 Gerbang Approval Pemilik
                   </h2>
                   <p className="mt-0.5 text-[12px] font-medium text-mint-muted">
-                    AI mengusulkan, pemilik yang memutuskan
+                    {!canApproveHitl
+                      ? "Akun Staf: hanya Pemilik yang dapat menyetujui HITL"
+                      : "AI mengusulkan, pemilik yang memutuskan & mengeksekusi"}
                   </p>
                 </div>
               </header>
 
-              <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5">
-                {/* Gate 1: PO Supplier */}
-                <div className="flex flex-col gap-1.5 rounded-[20px] border border-mint-outline bg-mint-subtle p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-mint-muted">
-                      Gerbang 1 · PO Supplier
-                    </span>
-                    <span
-                      key={`g1-${gate1Approved}`}
-                      className={`dash-pop rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        gate1Approved
-                          ? "bg-spring-mint text-mint-ink"
-                          : "border border-mint-outline bg-mint-card text-mint-muted"
-                      }`}
-                    >
-                      {gate1Approved ? "Disetujui" : "Menunggu"}
-                    </span>
-                  </div>
+              {!canApproveHitl && (
+                <div className="flex items-center gap-2 rounded-[14px] border border-mint-ink bg-mint-canvas px-3 py-2 text-[12px] font-semibold text-mint-ink">
+                  <Lock size={15} weight="bold" aria-hidden="true" />
+                  <span>Khusus Pemilik: tombol approval dinonaktifkan untuk Staf.</span>
+                </div>
+              )}
 
-                  {gate1Approved ? (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-semibold text-mint-ink">
-                        {selectedSupplierEntry.supplier.nama} (
-                        {formatRupiah(selectedSupplierEntry.totals.total)})
-                      </span>
+              {dataSource === "live" ? (
+                /* LIVE HITL APPROVAL QUEUE (2-stage: /approval/:id/putusan -> /agent/approval/:id/eksekusi) */
+                <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5">
+                  {liveApprovals.length > 0 && isOwner && (
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="approval-note"
+                        className="text-[11px] font-bold text-mint-muted"
+                      >
+                        Catatan Pemilik (Opsional)
+                      </label>
+                      <input
+                        id="approval-note"
+                        type="text"
+                        value={approvalNote}
+                        onChange={(e) => setApprovalNote(e.target.value)}
+                        placeholder="Misal: OK lanjutkan, margin aman"
+                        className="min-h-[38px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[12px] text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {liveApprovals.length === 0 ? (
+                    <div className="flex flex-1 flex-col items-center justify-center gap-2.5 rounded-[20px] border border-mint-outline bg-mint-subtle p-5 text-center">
+                      <ShieldCheck
+                        size={28}
+                        weight="bold"
+                        aria-hidden="true"
+                        className="text-mint-ink"
+                      />
+                      <p className="font-display text-[16px] font-bold text-mint-ink">
+                        Tidak ada antrean approval menunggu
+                      </p>
+                      <p className="text-[12px] leading-relaxed text-mint-muted">
+                        Jalankan Agen AI atau buat draf PO, perubahan harga, atau
+                        konten WA dari menu Operasional untuk memunculkan
+                        persetujuan di sini.
+                      </p>
                       <button
                         type="button"
-                        onClick={handleToggleGate1}
-                        className="min-h-[32px] shrink-0 rounded-full border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-muted hover:text-mint-ink"
+                        onClick={() => setAgentModalOpen(true)}
+                        className="mt-1 min-h-[38px] rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark"
                       >
-                        Batal
+                        Buka Agen AI
                       </button>
                     </div>
                   ) : (
-                    <>
-                      <div
-                        role="group"
-                        aria-label="Pilih supplier PO"
-                        className="flex flex-wrap gap-1"
-                      >
-                        {supplierComparisons.list.map(
-                          ({ supplier, totals }) => {
-                            const selected =
-                              supplier.id === poGate.selectedSupplierId;
-                            return (
-                              <button
-                                key={supplier.id}
-                                type="button"
-                                aria-pressed={selected}
-                                onClick={() => selectSupplierForPo(supplier.id)}
-                                className={`min-h-[30px] rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                                  selected
-                                    ? "border-mint-ink bg-mint-card text-mint-ink"
-                                    : "border-mint-outline bg-mint-card/60 text-mint-muted hover:text-mint-ink"
-                                }`}
-                              >
-                                {supplier.nama} · {formatRupiah(totals.total)}
-                              </button>
-                            );
-                          }
-                        )}
+                    liveApprovals.map((item) => {
+                      const isBusy = approvalBusyId === item.id;
+                      return (
+                        <div
+                          key={item.id}
+                          className="flex flex-col gap-2 rounded-[20px] border border-mint-outline bg-mint-subtle p-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wide text-mint-muted">
+                              {getApprovalLabel(item)}
+                            </span>
+                            <span className="rounded-full border border-mint-outline bg-mint-card px-2 py-0.5 text-[11px] font-bold text-mint-ink">
+                              {item.status}
+                            </span>
+                          </div>
+
+                          <p className="text-[13px] font-semibold leading-snug text-mint-ink">
+                            {item.ringkasan ||
+                              item.alasan ||
+                              `Permintaan ${item.entitas ?? "aksi"} (${item.id.slice(0, 8)})`}
+                          </p>
+
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <button
+                              type="button"
+                              disabled={!isOwner || isBusy}
+                              onClick={() =>
+                                void handleLiveApprovalDecision(
+                                  item.id,
+                                  "setujui"
+                                )
+                              }
+                              className="col-span-2 min-h-[36px] rounded-[28px] bg-mint-ink px-3 text-[12px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-45"
+                            >
+                              {isBusy ? "Memproses..." : "Setujui & Eksekusi"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!isOwner || isBusy}
+                              onClick={() =>
+                                void handleLiveApprovalDecision(
+                                  item.id,
+                                  "tolak"
+                                )
+                              }
+                              className="min-h-[36px] rounded-[28px] border border-mint-outline bg-mint-card px-2 text-[12px] font-semibold text-mint-muted hover:text-mint-ink disabled:opacity-45"
+                            >
+                              Tolak
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              ) : (
+                /* DEMO MODE 3 GATES (Instant zero-friction fallback) */
+                <>
+                  <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5">
+                    {/* Gate 1: PO Supplier */}
+                    <div className="flex flex-col gap-1.5 rounded-[20px] border border-mint-outline bg-mint-subtle p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-mint-muted">
+                          Gerbang 1 · PO Supplier
+                        </span>
+                        <span
+                          key={`g1-${gate1Approved}`}
+                          className={`dash-pop rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            gate1Approved
+                              ? "bg-spring-mint text-mint-ink"
+                              : "border border-mint-outline bg-mint-card text-mint-muted"
+                          }`}
+                        >
+                          {gate1Approved ? "Disetujui" : "Menunggu"}
+                        </span>
                       </div>
-                      <p className="text-[12px] font-medium text-mint-muted">
-                        Terpilih:{" "}
-                        <strong className="text-mint-ink">
-                          {selectedSupplierEntry.supplier.nama}
-                        </strong>
-                        {poSavings > 0
-                          ? ` (hemat ${formatRupiah(poSavings)})`
-                          : ""}
-                        .
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleToggleGate1}
-                        className="min-h-[38px] w-full rounded-[28px] bg-mint-ink px-3.5 py-1.5 text-[13px] font-semibold text-mint-on-dark transition-[background-color,transform] duration-150 hover:bg-mint-ink-hover active:scale-[0.985] motion-reduce:transform-none"
-                      >
-                        Approve PO Supplier
-                      </button>
-                    </>
-                  )}
-                </div>
 
-                {/* Gate 2: Harga Jual */}
-                <div className="flex flex-col gap-1.5 rounded-[20px] border border-mint-outline bg-mint-subtle p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-mint-muted">
-                      Gerbang 2 · Harga Jual
-                    </span>
-                    <span
-                      key={`g2-${gate2Approved}`}
-                      className={`dash-pop rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        gate2Approved
-                          ? "bg-spring-mint text-mint-ink"
-                          : "border border-mint-outline bg-mint-card text-mint-muted"
-                      }`}
-                    >
-                      {gate2Approved ? "Disetujui" : "Menunggu"}
-                    </span>
+                      {gate1Approved && selectedSupplierEntry ? (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-semibold text-mint-ink">
+                            {selectedSupplierEntry.supplier.nama} (
+                            {formatRupiah(selectedSupplierEntry.totals.total)})
+                          </span>
+                          <button
+                            type="button"
+                            disabled={!canApproveHitl}
+                            onClick={handleToggleGate1}
+                            className="min-h-[32px] shrink-0 rounded-full border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-muted hover:text-mint-ink disabled:opacity-45"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div
+                            role="group"
+                            aria-label="Pilih supplier PO"
+                            className="flex flex-wrap gap-1"
+                          >
+                            {supplierComparisons.list.map(
+                              ({ supplier, totals }) => {
+                                const selected =
+                                  supplier.id === poGate.selectedSupplierId;
+                                return (
+                                  <button
+                                    key={supplier.id}
+                                    type="button"
+                                    aria-pressed={selected}
+                                    onClick={() =>
+                                      selectSupplierForPo(supplier.id)
+                                    }
+                                    className={`min-h-[30px] rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                                      selected
+                                        ? "border-mint-ink bg-mint-card text-mint-ink"
+                                        : "border-mint-outline bg-mint-card/60 text-mint-muted hover:text-mint-ink"
+                                    }`}
+                                  >
+                                    {supplier.nama} ·{" "}
+                                    {formatRupiah(totals.total)}
+                                  </button>
+                                );
+                              }
+                            )}
+                          </div>
+                          {selectedSupplierEntry && (
+                            <p className="text-[12px] font-medium text-mint-muted">
+                              Terpilih:{" "}
+                              <strong className="text-mint-ink">
+                                {selectedSupplierEntry.supplier.nama}
+                              </strong>
+                              {poSavings > 0
+                                ? ` (hemat ${formatRupiah(poSavings)})`
+                                : ""}
+                              .
+                            </p>
+                          )}
+                          <button
+                            type="button"
+                            disabled={!canApproveHitl}
+                            onClick={handleToggleGate1}
+                            className="min-h-[38px] w-full rounded-[28px] bg-mint-ink px-3.5 py-1.5 text-[13px] font-semibold text-mint-on-dark transition-[background-color,transform] duration-150 hover:bg-mint-ink-hover active:scale-[0.985] disabled:opacity-45 motion-reduce:transform-none"
+                          >
+                            Approve PO Supplier
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Gate 2: Harga Jual */}
+                    <div className="flex flex-col gap-1.5 rounded-[20px] border border-mint-outline bg-mint-subtle p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-mint-muted">
+                          Gerbang 2 · Harga Jual
+                        </span>
+                        <span
+                          key={`g2-${gate2Approved}`}
+                          className={`dash-pop rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            gate2Approved
+                              ? "bg-spring-mint text-mint-ink"
+                              : "border border-mint-outline bg-mint-card text-mint-muted"
+                          }`}
+                        >
+                          {gate2Approved ? "Disetujui" : "Menunggu"}
+                        </span>
+                      </div>
+
+                      {gate2Approved ? (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-semibold text-mint-ink">
+                            {activeRecipe?.nama} →{" "}
+                            {formatRupiah(calc.suggestedPrice)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={!canApproveHitl}
+                            onClick={handleToggleGate2}
+                            className="min-h-[32px] shrink-0 rounded-full border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-muted hover:text-mint-ink disabled:opacity-45"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <h3 className="font-display text-[15px] font-bold leading-snug text-mint-ink">
+                            Update Harga {activeRecipe?.nama}
+                          </h3>
+                          <p className="text-[12px] font-medium text-mint-muted">
+                            Dari{" "}
+                            {formatRupiah(activeRecipe?.hargaJualSaatIni ?? 0)} →{" "}
+                            <strong className="tabular-nums text-mint-ink">
+                              {formatRupiah(calc.suggestedPrice)}
+                            </strong>{" "}
+                            (margin {targetMargin}%).
+                          </p>
+                          <button
+                            type="button"
+                            disabled={!canApproveHitl}
+                            onClick={handleToggleGate2}
+                            className="min-h-[38px] w-full rounded-[28px] bg-mint-ink px-3.5 py-1.5 text-[13px] font-semibold text-mint-on-dark transition-[background-color,transform] duration-150 hover:bg-mint-ink-hover active:scale-[0.985] disabled:opacity-45 motion-reduce:transform-none"
+                          >
+                            Approve Harga Baru
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Gate 3: Publikasi WA & Story */}
+                    <div className="flex flex-col gap-1.5 rounded-[20px] border border-mint-outline bg-mint-subtle p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-mint-muted">
+                          Gerbang 3 · Publikasi
+                        </span>
+                        <span
+                          key={`g3-${gate3Approved}`}
+                          className={`dash-pop rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            gate3Approved
+                              ? "bg-spring-mint text-mint-ink"
+                              : "border border-mint-outline bg-mint-card text-mint-muted"
+                          }`}
+                        >
+                          {gate3Approved ? "Disetujui" : "Menunggu"}
+                        </span>
+                      </div>
+
+                      {gate3Approved ? (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-semibold text-mint-ink">
+                            Menu WA &amp; Story tayang
+                          </span>
+                          <button
+                            type="button"
+                            disabled={!canApproveHitl}
+                            onClick={handleToggleGate3}
+                            className="min-h-[32px] shrink-0 rounded-full border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-muted hover:text-mint-ink disabled:opacity-45"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="rounded-[10px] border border-mint-outline bg-mint-card p-2 text-[12px] italic leading-snug text-mint-ink">
+                            &ldquo;Siap santap hari ini di {WARUNG_PROFILE.nama}
+                            ! {activeRecipe?.nama} (
+                            {formatRupiah(calc.suggestedPrice)}) fresh{" "}
+                            {portions} porsi.&rdquo;
+                          </p>
+                          <button
+                            type="button"
+                            disabled={!canApproveHitl}
+                            onClick={handleToggleGate3}
+                            className="min-h-[38px] w-full rounded-[36px] border border-mint-ink bg-spring-mint px-3.5 py-1.5 text-[13px] font-semibold text-mint-ink transition-[background-color,transform] duration-150 hover:bg-spring-mint-hover active:scale-[0.985] disabled:opacity-45 motion-reduce:transform-none"
+                          >
+                            Approve &amp; Publikasikan
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
 
-                  {gate2Approved ? (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-semibold text-mint-ink">
-                        {activeRecipe.nama} →{" "}
-                        {formatRupiah(calc.suggestedPrice)}
-                      </span>
+                  {/* Approve All vs All Approved Banner */}
+                  <div className="mt-auto shrink-0 pt-1">
+                    {approvedCount < 3 ? (
                       <button
                         type="button"
-                        onClick={handleToggleGate2}
-                        className="min-h-[32px] shrink-0 rounded-full border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-muted hover:text-mint-ink"
+                        disabled={!canApproveHitl}
+                        onClick={handleApproveAll}
+                        className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-[28px] border border-mint-ink bg-mint-card px-4 py-2 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-spring-mint active:scale-[0.985] disabled:opacity-45 motion-reduce:transform-none"
                       >
-                        Batal
+                        <Checks size={17} weight="bold" aria-hidden="true" />
+                        <span>Setujui Semua Gerbang Sekaligus</span>
                       </button>
-                    </div>
-                  ) : (
-                    <>
-                      <h3 className="font-display text-[15px] font-bold leading-snug text-mint-ink">
-                        Update Harga {activeRecipe.nama}
-                      </h3>
-                      <p className="text-[12px] font-medium text-mint-muted">
-                        Dari {formatRupiah(activeRecipe.hargaJualSaatIni)} →{" "}
-                        <strong className="tabular-nums text-mint-ink">
-                          {formatRupiah(calc.suggestedPrice)}
-                        </strong>{" "}
-                        (margin {targetMargin}%).
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleToggleGate2}
-                        className="min-h-[38px] w-full rounded-[28px] bg-mint-ink px-3.5 py-1.5 text-[13px] font-semibold text-mint-on-dark transition-[background-color,transform] duration-150 hover:bg-mint-ink-hover active:scale-[0.985] motion-reduce:transform-none"
+                    ) : (
+                      <div
+                        role="status"
+                        className="dash-fade flex flex-wrap items-center justify-between gap-2 rounded-[20px] border border-mint-ink bg-spring-mint px-3.5 py-2.5 text-mint-ink"
                       >
-                        Approve Harga Baru
-                      </button>
-                    </>
-                  )}
-                </div>
-
-                {/* Gate 3: Publikasi WA & Story */}
-                <div className="flex flex-col gap-1.5 rounded-[20px] border border-mint-outline bg-mint-subtle p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-mint-muted">
-                      Gerbang 3 · Publikasi
-                    </span>
-                    <span
-                      key={`g3-${gate3Approved}`}
-                      className={`dash-pop rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        gate3Approved
-                          ? "bg-spring-mint text-mint-ink"
-                          : "border border-mint-outline bg-mint-card text-mint-muted"
-                      }`}
-                    >
-                      {gate3Approved ? "Disetujui" : "Menunggu"}
-                    </span>
+                        <div className="flex items-center gap-1.5">
+                          <ShieldCheck
+                            size={17}
+                            weight="bold"
+                            aria-hidden="true"
+                          />
+                          <span className="text-[13px] font-bold">
+                            Semua gerbang disetujui!
+                          </span>
+                        </div>
+                        <Link
+                          to="/menu-hari-ini"
+                          className="inline-flex items-center gap-1 rounded-full bg-mint-ink px-3 py-1 text-[12px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover"
+                        >
+                          <span>Lihat Menu</span>
+                          <ArrowRight
+                            size={13}
+                            weight="bold"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      </div>
+                    )}
                   </div>
-
-                  {gate3Approved ? (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-semibold text-mint-ink">
-                        Menu WA &amp; Story tayang
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleToggleGate3}
-                        className="min-h-[32px] shrink-0 rounded-full border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-muted hover:text-mint-ink"
-                      >
-                        Batal
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <p className="rounded-[10px] border border-mint-outline bg-mint-card p-2 text-[12px] italic leading-snug text-mint-ink">
-                        &ldquo;Siap santap hari ini di {WARUNG_PROFILE.nama}!{" "}
-                        {activeRecipe.nama} ({formatRupiah(calc.suggestedPrice)}
-                        ) fresh {portions} porsi.&rdquo;
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleToggleGate3}
-                        className="min-h-[38px] w-full rounded-[36px] border border-mint-ink bg-spring-mint px-3.5 py-1.5 text-[13px] font-semibold text-mint-ink transition-[background-color,transform] duration-150 hover:bg-spring-mint-hover active:scale-[0.985] motion-reduce:transform-none"
-                      >
-                        Approve &amp; Publikasikan
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Approve All vs All Approved Banner */}
-              <div className="mt-auto shrink-0 pt-1">
-                {approvedCount < 3 ? (
-                  <button
-                    type="button"
-                    onClick={handleApproveAll}
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-[28px] border border-mint-ink bg-mint-card px-4 py-2 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-spring-mint active:scale-[0.985] motion-reduce:transform-none"
-                  >
-                    <Checks size={17} weight="bold" aria-hidden="true" />
-                    <span>Setujui Semua Gerbang Sekaligus</span>
-                  </button>
-                ) : (
-                  <div
-                    role="status"
-                    className="dash-fade flex flex-wrap items-center justify-between gap-2 rounded-[20px] border border-mint-ink bg-spring-mint px-3.5 py-2.5 text-mint-ink"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <ShieldCheck size={17} weight="bold" aria-hidden="true" />
-                      <span className="text-[13px] font-bold">
-                        Semua gerbang disetujui!
-                      </span>
-                    </div>
-                    <Link
-                      to="/menu-hari-ini"
-                      className="inline-flex items-center gap-1 rounded-full bg-mint-ink px-3 py-1 text-[12px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover"
-                    >
-                      <span>Lihat Menu</span>
-                      <ArrowRight size={13} weight="bold" aria-hidden="true" />
-                    </Link>
-                  </div>
-                )}
-              </div>
+                </>
+              )}
             </article>
           </section>
         </main>
@@ -1063,6 +1438,17 @@ export function DashboardPage() {
           <span>Kendali Penuh Pemilik di 3 Gerbang HITL</span>
         </footer>
       </div>
+
+      {/* Live API Modals */}
+      <NotaImportModal
+        open={notaModalOpen}
+        onClose={() => setNotaModalOpen(false)}
+        onDemoScanFallback={handleDemoScanFallback}
+      />
+      <AgentRunnerModal
+        open={agentModalOpen}
+        onClose={() => setAgentModalOpen(false)}
+      />
     </div>
   );
 }

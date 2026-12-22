@@ -13,18 +13,35 @@ import {
   SquaresFour,
   WhatsappLogo,
 } from "@phosphor-icons/react";
+import { useAuth } from "../context/AuthContext";
 import { useWarung } from "../context/WarungContext";
+import { getFriendlyErrorMessage } from "../lib/apiClient";
 import { WARUNG_PROFILE, formatRupiah } from "../data/warungSeed";
 
 export function PublicMenuPage() {
-  const { recipes, publishGate } = useWarung();
+  const { isOwner } = useAuth();
+  const {
+    dataSource,
+    recipes,
+    publishGate,
+    liveDashboard,
+    publishedKonten,
+    markKontenTerbit,
+  } = useWarung();
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [copied, setCopied] = useState(false);
+  const [terbitBusy, setTerbitBusy] = useState(false);
+  const [terbitNotice, setTerbitNotice] = useState("");
 
-  const publishedRecipes = useMemo(
-    () => recipes.filter((r) => publishGate.selectedRecipeIds.includes(r.id)),
-    [recipes, publishGate.selectedRecipeIds]
-  );
+  const publishedRecipes = useMemo(() => {
+    const liveDailyItems = liveDashboard?.menuHariIni?.items;
+    if (dataSource === "live" && liveDailyItems && liveDailyItems.length > 0) {
+      const liveIds = new Set(liveDailyItems.map((i) => i.menuId));
+      const matched = recipes.filter((r) => liveIds.has(r.id));
+      if (matched.length > 0) return matched;
+    }
+    return recipes.filter((r) => publishGate.selectedRecipeIds.includes(r.id));
+  }, [dataSource, liveDashboard?.menuHariIni?.items, recipes, publishGate.selectedRecipeIds]);
 
   const categories = useMemo(() => {
     const seen = new Set<string>();
@@ -37,14 +54,35 @@ export function PublicMenuPage() {
     return publishedRecipes.filter((r) => r.kategori === activeCategory);
   }, [publishedRecipes, activeCategory]);
 
+  const isPublished =
+    Boolean(publishedKonten?.teksSiapSalin) ||
+    publishGate.status === "disetujui";
+
   const whatsappText = useMemo(() => {
+    if (publishedKonten?.teksSiapSalin) {
+      return publishedKonten.teksSiapSalin;
+    }
     const title = publishGate.judulPromo || "Menu Spesial Anti-Limbah Hari Ini";
     const lines = publishedRecipes.map(
       (r, idx) =>
         `${idx + 1}. ${r.nama} : ${formatRupiah(r.hargaJualSaatIni)} (${r.porsiTarget} porsi)`
     );
     return `${title}\n${WARUNG_PROFILE.nama}\n\n${lines.join("\n")}\n\nAlamat: ${WARUNG_PROFILE.alamat}\nBuka: ${WARUNG_PROFILE.jamBuka}`;
-  }, [publishGate.judulPromo, publishedRecipes]);
+  }, [publishedKonten?.teksSiapSalin, publishGate.judulPromo, publishedRecipes]);
+
+  const handleMarkTerbit = async () => {
+    if (!publishedKonten?.kontenId || !isOwner) return;
+    setTerbitBusy(true);
+    setTerbitNotice("");
+    try {
+      await markKontenTerbit(publishedKonten.kontenId);
+      setTerbitNotice("Status terbit dikonfirmasi ke backend.");
+    } catch (err) {
+      setTerbitNotice(getFriendlyErrorMessage(err));
+    } finally {
+      setTerbitBusy(false);
+    }
+  };
 
   const waShareUrl = useMemo(
     () => `https://wa.me/?text=${encodeURIComponent(whatsappText)}`,
@@ -131,11 +169,13 @@ export function PublicMenuPage() {
         >
           <div className="flex flex-col gap-2.5">
             <div>
-              {publishGate.status === "disetujui" ? (
+              {isPublished ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-spring-mint px-3 py-1 text-[13px] font-bold text-mint-ink">
                   <CheckCircle size={15} weight="bold" aria-hidden="true" />
                   <span>
-                    Disetujui Pemilik · {publishGate.waktuPublikasi ?? "07:15 WIB"}
+                    {publishedKonten?.terbitConfirmed
+                      ? `Sudah Terbit · ${publishedKonten.waktuPublikasi ?? "Hari ini"}`
+                      : `Disetujui Pemilik · ${publishedKonten?.waktuPublikasi ?? publishGate.waktuPublikasi ?? "07:15 WIB"}`}
                   </span>
                 </span>
               ) : (
@@ -374,6 +414,30 @@ export function PublicMenuPage() {
                         </>
                       )}
                     </button>
+
+                    {isOwner &&
+                      publishedKonten?.kontenId &&
+                      !publishedKonten.terbitConfirmed && (
+                        <button
+                          type="button"
+                          disabled={terbitBusy}
+                          onClick={() => void handleMarkTerbit()}
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[28px] border border-mint-outline bg-mint-card px-4 py-2 text-[13px] font-semibold text-mint-ink hover:bg-mint-subtle disabled:opacity-60"
+                        >
+                          <CheckCircle size={16} weight="bold" aria-hidden="true" />
+                          <span>
+                            {terbitBusy
+                              ? "Menyimpan..."
+                              : "Konfirmasi Sudah Terbit di WA/Story"}
+                          </span>
+                        </button>
+                      )}
+
+                    {terbitNotice && (
+                      <p role="status" className="text-center text-[12px] font-semibold text-mint-ink">
+                        {terbitNotice}
+                      </p>
+                    )}
                   </div>
                 </article>
               </aside>

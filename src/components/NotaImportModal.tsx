@@ -24,6 +24,11 @@ import {
 } from "../lib/siamuApi";
 import { getTodayJakartaIso } from "../lib/siamuAdapters";
 import { formatRupiah } from "../data/warungSeed";
+import {
+  downloadStokTemplateXlsx,
+  parseStokExcelToCsv,
+  STOK_TEMPLATE_FILENAME,
+} from "../lib/stokTemplateExcel";
 
 interface NotaImportModalProps {
   open: boolean;
@@ -163,23 +168,38 @@ export function NotaImportModal({
     setErrorMsg("");
     setStatusMsg("");
     if (!selected) return;
-    if (!selected.name.toLowerCase().endsWith(".csv") && selected.type !== "text/csv") {
-      setErrorMsg("Pilih file dengan format .csv (UTF-8, pemisah koma atau titik koma).");
+    const lowerName = selected.name.toLowerCase();
+    const isXlsx =
+      lowerName.endsWith(".xlsx") ||
+      selected.type ===
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const isCsv = lowerName.endsWith(".csv") || selected.type === "text/csv";
+
+    if (!isXlsx && !isCsv) {
+      setErrorMsg(
+        "Pilih file Excel (.xlsx) atau CSV (.csv, UTF-8, pemisah koma atau titik koma)."
+      );
       return;
     }
     if (selected.size > MAX_CSV_BYTES) {
-      setErrorMsg("Ukuran file CSV maksimal 2 MB.");
+      setErrorMsg("Ukuran file maksimal 2 MB.");
       return;
     }
     try {
-      const content = stripCsvExcelDirective(await selected.text());
+      const content = isXlsx
+        ? await parseStokExcelToCsv(await selected.arrayBuffer())
+        : stripCsvExcelDirective(await selected.text());
       setCsvText(content);
       setCsvFileName(selected.name);
       setStatusMsg(
         `File "${selected.name}" (${formatFileSize(selected.size)}) berhasil dimuat. Klik "Proses ke Tabel Staging" untuk validasi per baris.`
       );
     } catch {
-      setErrorMsg("Gagal membaca isi file CSV.");
+      setErrorMsg(
+        isXlsx
+          ? "Gagal membaca file Excel (.xlsx). Pastikan memakai templat SIAMU."
+          : "Gagal membaca isi file CSV."
+      );
     }
   };
 
@@ -190,12 +210,25 @@ export function NotaImportModal({
     void handleSelectCsvFile(dropped);
   };
 
+  const handleDownloadExcelTemplate = async () => {
+    setErrorMsg("");
+    setStatusMsg("");
+    try {
+      await downloadStokTemplateXlsx();
+      setStatusMsg(
+        `Templat Excel "${STOK_TEMPLATE_FILENAME}" berhasil diunduh. Isi tabel berwarna di Excel lalu unggah kembali ke kotak di bawah.`
+      );
+    } catch {
+      setErrorMsg("Gagal membuat file templat Excel (.xlsx).");
+    }
+  };
+
   const handleDownloadCsvTemplate = () => {
     setErrorMsg("");
     const filename = "templat-impor-stok-siamu.csv";
     downloadCsvFile(CSV_TEMPLATE_EXCEL_CONTENT, filename);
     setStatusMsg(
-      `Templat kosong "${filename}" berhasil diunduh. Kolom otomatis terpisah rapi di Excel, silakan isi datanya lalu unggah kembali.`
+      `Templat CSV "${filename}" berhasil diunduh. Silakan isi datanya lalu unggah kembali.`
     );
   };
 
@@ -495,7 +528,7 @@ export function NotaImportModal({
                   [
                     { id: "foto", label: "Foto Nota", Icon: Camera },
                     { id: "teks", label: "Teks Nota", Icon: FileText },
-                    { id: "csv", label: "Impor CSV", Icon: FileCsv },
+                    { id: "csv", label: "Excel / CSV", Icon: FileCsv },
                     { id: "manual", label: "Manual", Icon: Receipt },
                   ] as const
                 ).map(({ id, label, Icon }) => (
@@ -713,20 +746,29 @@ export function NotaImportModal({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-col">
                       <span className="text-[13px] font-semibold text-mint-ink">
-                        Impor Stok dari File CSV
+                        Impor Stok dari Excel (.xlsx) atau CSV
                       </span>
                       <span className="text-[12px] text-mint-muted">
-                        Unduh templat kosong (header saja), isi data stok, lalu unggah untuk divalidasi per baris sebelum disimpan.
+                        Unduh templat tabel berwarna (.xlsx), isi data stok, lalu unggah untuk divalidasi per baris sebelum disimpan.
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleDownloadCsvTemplate}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink hover:bg-spring-mint-hover"
-                    >
-                      <DownloadSimple size={15} weight="bold" aria-hidden="true" />
-                      <span>Unduh Templat CSV</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadExcelTemplate()}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink hover:bg-spring-mint-hover"
+                      >
+                        <DownloadSimple size={15} weight="bold" aria-hidden="true" />
+                        <span>Unduh Templat Excel (.xlsx)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadCsvTemplate}
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-full border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-ink hover:bg-mint-canvas"
+                      >
+                        <span>Unduh Templat CSV</span>
+                      </button>
+                    </div>
                   </div>
 
                   <label
@@ -746,7 +788,7 @@ export function NotaImportModal({
                     <input
                       id="nota-csv-file"
                       type="file"
-                      accept=".csv,text/csv"
+                      accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                       onChange={(e) =>
                         void handleSelectCsvFile(e.target.files?.[0] ?? null)
                       }
@@ -760,15 +802,15 @@ export function NotaImportModal({
                         <span className="text-[13px] font-semibold text-mint-ink">
                           {csvFileName
                             ? `File dimuat: ${csvFileName}`
-                            : "Klik atau tarik file .csv ke sini"}
+                            : "Klik atau tarik file .xlsx atau .csv ke sini"}
                         </span>
                         <span className="text-[11px] text-mint-muted">
-                          UTF-8 · Pemisah koma (,) atau titik koma (;) · Maksimal 2 MB
+                          Excel (.xlsx) atau CSV (UTF-8, koma/titik koma) · Maksimal 2 MB
                         </span>
                       </div>
                     </div>
                     <span className="inline-flex min-h-[34px] items-center rounded-full border border-mint-outline bg-mint-subtle px-3 text-[12px] font-semibold text-mint-ink">
-                      Pilih File CSV
+                      Pilih File
                     </span>
                   </label>
 
@@ -777,7 +819,7 @@ export function NotaImportModal({
                       htmlFor="nota-csv"
                       className="text-[12px] font-semibold text-mint-ink"
                     >
-                      Pratinjau Isi CSV (atau tempel langsung)
+                      Pratinjau Data Tabel (atau tempel CSV langsung)
                     </label>
                     <textarea
                       id="nota-csv"

@@ -82,8 +82,18 @@ test("NotaImportModal CSV follows FR-CSV-01..04 (user input, blank template down
   );
   assert.match(
     src,
-    /accept="\.csv,text\/csv"/,
-    "CSV tab should allow uploading a .csv file"
+    /accept="\.xlsx,\.csv,text\/csv/,
+    "CSV tab should accept both .xlsx and .csv files"
+  );
+  assert.match(
+    src,
+    /Unduh Templat Excel \(\.xlsx\)/i,
+    "Should offer styled Excel (.xlsx) template download button"
+  );
+  assert.match(
+    src,
+    /parseStokExcelToCsv/,
+    "Should convert uploaded .xlsx files into clean CSV via exceljs helper"
   );
   assert.match(
     src,
@@ -120,4 +130,15 @@ test("NotaImportModal clears stale status/error banners cleanly and distinguishe
     /setTab\(id\);[\s\S]{0,120}setErrorMsg\(""\);[\s\S]{0,120}setStatusMsg\(""\);/,
     "Switching tabs should clear stale errorMsg and statusMsg"
   );
+});
+
+test("stokTemplateExcel builds styled Spring-Mint Excel workbook and parses .xlsx back to CSV", () => {
+  const excelHelperPath = path.join(root, "src", "lib", "stokTemplateExcel.ts");
+  assert.ok(fs.existsSync(excelHelperPath), "stokTemplateExcel.ts should exist");
+  const helperSrc = fs.readFileSync(excelHelperPath, "utf8");
+  assert.match(helperSrc, /import\("exceljs"\)/, "Should lazy-load exceljs");
+  assert.match(helperSrc, /FF00F0A0/, "Header row should use Spring-Mint fill FF00F0A0");
+  assert.match(helperSrc, /FFECFFE0/, "Input rows should use subtle Mint Canvas zebra fill FFECFFE0");
+  assert.match(helperSrc, /Panduan Pengisian/, "Workbook should include Panduan Pengisian guide sheet");
+  assert.match(helperSrc, /parseStokExcelToCsv/, "Should export parseStokExcelToCsv helper");
 });

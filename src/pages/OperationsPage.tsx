@@ -24,7 +24,6 @@ import {
   auditApi,
   authApi,
   bahanApi,
-  healthApi,
   hppApi,
   kontenMenuApi,
   menuApi,
@@ -170,7 +169,6 @@ export function OperationsPage() {
   const [auditLogs, setAuditLogs] = useState<AuditLogDto[]>([]);
   const [auditFilterAksi, setAuditFilterAksi] = useState("");
   const [auditVerifyMsg, setAuditVerifyMsg] = useState("");
-  const [healthText, setHealthText] = useState("");
 
   const clearFeedback = () => {
     setErrorMsg("");
@@ -190,13 +188,7 @@ export function OperationsPage() {
     }
   };
 
-  // Check health on tab 5 even in Demo mode (GET / is public)
   useEffect(() => {
-    if (activeTab === "sistem") {
-      void healthApi
-        .check()
-        .then((h) => setHealthText(h.ok ? `Online (${h.text})` : "Offline"));
-    }
     if (!isAuthenticated) return;
     if (activeTab === "master") {
       void hppApi
@@ -1000,8 +992,8 @@ export function OperationsPage() {
                     </h1>
                     <p className="text-[12px] text-mint-muted">
                       {isDemoMode
-                        ? "Menampilkan stok demo. Centang item lalu klik Buang Terpilih."
-                        : "Data live GET /api/v1/stok/batch. Centang batch kedaluwarsa untuk buang massal."}
+                        ? "Menampilkan stok demo. Centang bahan lalu klik Buang Terpilih."
+                        : "Urutan bahan berdasarkan masa simpan terdekat. Centang bahan kedaluwarsa untuk buang massal."}
                     </p>
                   </div>
                   <button
@@ -1062,7 +1054,7 @@ export function OperationsPage() {
               <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-5">
                 <div>
                   <h2 className="font-display text-[20px] font-bold text-mint-ink">
-                    Catat Mutasi Stok (POST /stok/mutasi)
+                    Catat Mutasi Stok   
                   </h2>
                   <p className="text-[12px] text-mint-muted">
                     Pilih bahan, tentukan tipe pakai/buang/koreksi, lalu simpan.
@@ -1997,7 +1989,7 @@ export function OperationsPage() {
                       onClick={() => {
                         if (isDemoMode) {
                           setSuccessMsg(
-                            "Komposisi resep demo diperbarui. Masuk sebagai Pemilik untuk PATCH /api/v1/menu/:id/resep."
+                            "Komposisi resep demo diperbarui. Masuk sebagai Pemilik untuk menyimpan ke server."
                           );
                           return;
                         }
@@ -2207,11 +2199,6 @@ export function OperationsPage() {
                   <h1 className="font-display text-[19px] font-bold text-mint-ink">
                     Pengaturan Warung
                   </h1>
-                  {healthText && (
-                    <span className="rounded-full bg-spring-mint px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
-                      API: {healthText}
-                    </span>
-                  )}
                 </div>
 
                 <form

@@ -59,13 +59,8 @@ test("OperationsPage Tab 5 uses friendly form inputs instead of raw JSON textare
   );
   assert.doesNotMatch(
     src,
-    /GET\/PATCH \/api\/v1\/pengaturan/,
-    "Tab 5 should not expose raw GET/PATCH /api/v1/pengaturan text"
-  );
-  assert.doesNotMatch(
-    src,
-    /GET \/api\/v1\/audit/,
-    "Tab 5 should not expose raw GET /api/v1/audit endpoint jargon"
+    /\/api\/v1\//,
+    "OperationsPage should not expose raw /api/v1/ endpoint paths in user-facing copy"
   );
 
   // Friendly form inputs exist

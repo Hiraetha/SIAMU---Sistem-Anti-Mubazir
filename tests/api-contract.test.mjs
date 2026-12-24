@@ -84,3 +84,75 @@ test("siamuApi covers all 15 backend API modules and key endpoints from live Ope
     );
   }
 });
+
+test("Evaluasi Harian Adaptif (SRS-02) contract, SSE stream, and 7-type Component Registry are wired safely", () => {
+  const kontrakEvalSource = readFileSync(
+    resolve(process.cwd(), "src/lib/contracts/kontrak-evaluasi.ts"),
+    "utf8"
+  );
+  const registrySource = readFileSync(
+    resolve(process.cwd(), "src/components/evaluasi/QuestionRegistry.tsx"),
+    "utf8"
+  );
+  const evalPageSource = readFileSync(
+    resolve(process.cwd(), "src/pages/EvaluasiPage.tsx"),
+    "utf8"
+  );
+  const saranCardsSource = readFileSync(
+    resolve(process.cwd(), "src/components/evaluasi/SaranCards.tsx"),
+    "utf8"
+  );
+
+  // SSE stream with fetch + Bearer + Last-Event-ID + SRS-02 error codes
+  assert.match(apiClientSource, /openSseStream/);
+  assert.match(apiClientSource, /Last-Event-ID/);
+  assert.match(apiClientSource, /text\/event-stream/);
+  assert.match(apiClientSource, /SESI_KEDALUWARSA/);
+  assert.match(apiClientSource, /KONFLIK_VERSI/);
+
+  // All EVALUASI_ENDPOINTS fragments present
+  for (const ep of [
+    "/api/v1/evaluasi",
+    "/api/v1/evaluasi/aktif",
+    "/api/v1/agen/run/",
+    "/draf",
+    "/jawab",
+    "/terapkan",
+    "/abaikan",
+    "/api/v1/warung/pengaturan-evaluasi",
+  ]) {
+    assert.ok(
+      kontrakEvalSource.includes(ep),
+      `Expected kontrak-evaluasi.ts to include endpoint: ${ep}`
+    );
+  }
+
+  // All 7 question types registered without dangerouslySetInnerHTML
+  for (const tipe of [
+    "PILIHAN_TUNGGAL",
+    "PILIHAN_GANDA",
+    "ANGKA",
+    "YA_TIDAK",
+    "WAKTU",
+    "SKALA",
+    "TEKS_PENDEK",
+  ]) {
+    assert.ok(
+      registrySource.includes(`${tipe}:`),
+      `Expected QUESTION_REGISTRY to register type: ${tipe}`
+    );
+  }
+  assert.doesNotMatch(registrySource, /dangerouslySetInnerHTML/);
+  assert.match(registrySource, /inputMode="numeric"/);
+  assert.match(registrySource, /TIDAK_TAHU/);
+  assert.match(registrySource, /LEWATI/);
+
+  // Saran HARGA links to Approval Center while KUANTITAS applies directly
+  assert.match(saranCardsSource, /Approval Center/);
+  assert.match(saranCardsSource, /Terapkan ke Target Besok/);
+
+  // Antislop copy check: no em dash in new Evaluasi UI files
+  assert.doesNotMatch(registrySource, /—/);
+  assert.doesNotMatch(evalPageSource, /—/);
+  assert.doesNotMatch(saranCardsSource, /—/);
+});

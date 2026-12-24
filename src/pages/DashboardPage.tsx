@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowCounterClockwise,
   ArrowLeft,
@@ -11,6 +12,7 @@ import {
   CheckCircle,
   Checks,
   CircleNotch,
+  ClipboardText,
   Cpu,
   Lock,
   MagnifyingGlass,
@@ -30,7 +32,9 @@ import { RecipeDropdown } from "../components/RecipeDropdown";
 import { NotaImportModal } from "../components/NotaImportModal";
 import { AgentRunnerModal } from "../components/AgentRunnerModal";
 import { getFriendlyErrorMessage } from "../lib/apiClient";
+import { evaluasiQueryKeys } from "../lib/queryClient";
 import {
+  evaluasiApi,
   hargaApi,
   type ApprovalDecision,
   type ApprovalDto,
@@ -127,6 +131,18 @@ export function DashboardPage() {
   const [gate2ApprovedLocal, setGate2ApprovedLocal] = useState<boolean>(() =>
     priceProposals.every((p) => p.keputusan === "disetujui")
   );
+
+  const aktifEvaluasiQuery = useQuery({
+    queryKey: evaluasiQueryKeys.aktif(),
+    queryFn: evaluasiApi.getAktif,
+    enabled: isAuthenticated,
+    retry: false,
+  });
+
+  const pendingEvalCount =
+    aktifEvaluasiQuery.data?.sesiAktif?.status === "DIAJUKAN"
+      ? aktifEvaluasiQuery.data.sesiAktif.pertanyaan.length
+      : 0;
 
   const activeRecipe = useMemo(
     () => recipes.find((r) => r.id === selectedRecipeId) ?? recipes[0],
@@ -490,6 +506,19 @@ export function DashboardPage() {
             >
               <SlidersHorizontal size={14} weight="bold" aria-hidden="true" />
               <span>Operasional</span>
+            </Link>
+
+            <Link
+              to="/evaluasi"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 py-1.5 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle"
+            >
+              <ClipboardText size={14} weight="bold" aria-hidden="true" />
+              <span>Evaluasi</span>
+              {pendingEvalCount > 0 && (
+                <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-spring-mint px-1.5 text-[11px] font-bold text-mint-ink">
+                  {pendingEvalCount}
+                </span>
+              )}
             </Link>
 
             <Link

@@ -1,9 +1,26 @@
 import {
   apiFetch,
   checkApiHealth,
+  openSseStream,
   type AuthSessionResponse,
   type AuthUser,
+  type SseEventFrame,
+  type SseStreamOptions,
 } from "./apiClient";
+import {
+  EVALUASI_ENDPOINTS,
+  type Evaluasi,
+  type EvaluasiAktifResponse,
+  type JawabRequest,
+  type KejadianStream,
+  type MulaiEvaluasiRequest,
+  type MulaiEvaluasiResponse,
+  type SaranPenyesuaian,
+  type SesiPertanyaan,
+} from "./contracts/kontrak-evaluasi";
+
+export * from "./contracts/kontrak";
+export * from "./contracts/kontrak-evaluasi";
 
 export type BaseUnit = "gram" | "ml" | "pcs";
 export type HppMethod = "FEFO_BATCH" | "WEIGHTED_AVG" | "LAST_PURCHASE";
@@ -1001,4 +1018,91 @@ export const auditApi = {
     apiFetch<{ valid?: boolean; checked?: number; message?: string; [key: string]: unknown }>(
       "/audit/verify"
     ),
+};
+
+export interface PengaturanEvaluasiDto {
+  aktif?: boolean;
+  jamEvaluasiHarian?: string;
+  maksRonde?: number;
+  autoSaranHarga?: boolean;
+  [key: string]: unknown;
+}
+
+/** 18. Evaluasi Harian Adaptif (SRS-02: 10 endpoints + SSE stream) */
+export const evaluasiApi = {
+  mulai: (payload: MulaiEvaluasiRequest) =>
+    apiFetch<MulaiEvaluasiResponse>(EVALUASI_ENDPOINTS.mulai, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getAktif: () =>
+    apiFetch<EvaluasiAktifResponse>(EVALUASI_ENDPOINTS.aktif),
+
+  getDetail: (id: string) =>
+    apiFetch<Evaluasi>(EVALUASI_ENDPOINTS.detail(id)),
+
+  getSesi: (sesiId: string) =>
+    apiFetch<SesiPertanyaan>(EVALUASI_ENDPOINTS.sesi(sesiId)),
+
+  simpanDraf: (sesiId: string, payload: JawabRequest) =>
+    apiFetch<SesiPertanyaan>(EVALUASI_ENDPOINTS.draf(sesiId), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  kirimJawaban: (
+    sesiId: string,
+    payload: JawabRequest,
+    idempotencyKey?: string
+  ) =>
+    apiFetch<{ sesi?: SesiPertanyaan; evaluasi?: Evaluasi; [key: string]: unknown }>(
+      EVALUASI_ENDPOINTS.jawab(sesiId),
+      {
+        method: "POST",
+        idempotent: true,
+        idempotencyKey,
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  terapkanSaran: (saranId: string) =>
+    apiFetch<SaranPenyesuaian>(EVALUASI_ENDPOINTS.terapkanSaran(saranId), {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  abaikanSaran: (saranId: string) =>
+    apiFetch<SaranPenyesuaian>(EVALUASI_ENDPOINTS.abaikanSaran(saranId), {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  getPengaturan: () =>
+    apiFetch<PengaturanEvaluasiDto>(EVALUASI_ENDPOINTS.pengaturan),
+
+  updatePengaturan: (payload: Partial<PengaturanEvaluasiDto>) =>
+    apiFetch<PengaturanEvaluasiDto>(EVALUASI_ENDPOINTS.pengaturan, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  subscribeRunEvents: (
+    runId: string,
+    options: Omit<SseStreamOptions, "onEvent" | "isTerminalEvent"> & {
+      onEvent: (event: KejadianStream, rawFrame: SseEventFrame) => void;
+    }
+  ) =>
+    openSseStream(EVALUASI_ENDPOINTS.stream(runId), {
+      ...options,
+      onEvent: (frame) => {
+        const typed = {
+          event: frame.event,
+          data: frame.data,
+        } as KejadianStream;
+        options.onEvent(typed, frame);
+      },
+      isTerminalEvent: (frame) =>
+        frame.event === "run.akhir" || frame.event === "run.gagal",
+    }),
 };

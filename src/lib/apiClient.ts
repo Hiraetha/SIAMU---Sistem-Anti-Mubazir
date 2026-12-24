@@ -40,8 +40,11 @@ export interface AuthSessionResponse {
 export interface ApiErrorPayload {
   error?: {
     code?: string;
+    kode?: string;
     message?: string;
+    pesan?: string;
     details?: unknown;
+    rincian?: unknown;
     request_id?: string;
   };
 }
@@ -223,7 +226,8 @@ function buildUrl(
   path: string,
   query?: Record<string, string | number | boolean | undefined | null>
 ): string {
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const stripped = path.replace(/^\/api\/v1(?=\/|$)/i, "");
+  const normalizedPath = stripped.startsWith("/") ? stripped : `/${stripped}`;
   const base = `${API_BASE}${normalizedPath}`;
   if (!query) return base;
 
@@ -332,9 +336,9 @@ export async function apiFetch<T>(
     const err = payload?.error;
     throw new ApiError(
       res.status,
-      err?.code ?? `HTTP_${res.status}`,
-      err?.message ?? res.statusText ?? "Terjadi kesalahan pada server.",
-      err?.details ?? null,
+      err?.code ?? err?.kode ?? `HTTP_${res.status}`,
+      err?.message ?? err?.pesan ?? res.statusText ?? "Terjadi kesalahan pada server.",
+      err?.details ?? err?.rincian ?? null,
       err?.request_id
     );
   }
@@ -348,6 +352,254 @@ export async function apiFetch<T>(
   }
 
   return (await res.text()) as unknown as T;
+}
+
+export interface SseEventFrame {
+  id?: string;
+  event: string;
+  data: unknown;
+  rawData: string;
+}
+
+export interface SseStreamOptions {
+  /** Initial Last-Event-ID header for resuming after reconnect */
+  lastEventId?: string;
+  /** External AbortSignal to cancel the stream */
+  signal?: AbortSignal;
+  /** Called when HTTP 200 text/event-stream opens */
+  onOpen?: () => void;
+  /** Called for every parsed SSE frame */
+  onEvent: (frame: SseEventFrame) => void;
+  /** Called when stream encounters an error or reconnects */
+  onError?: (err: Error, willRetry: boolean) => void;
+  /** Called when stream terminates permanently */
+  onClose?: () => void;
+  /** Optional predicate returning true when an event concludes the stream */
+  isTerminalEvent?: (frame: SseEventFrame) => boolean;
+  /** Maximum automatic reconnect attempts on transient network drops (default: 5) */
+  maxRetries?: number;
+}
+
+/**
+ * Opens an authenticated SSE stream using native fetch() + ReadableStream so
+ * Authorization: Bearer <JWT> and Last-Event-ID headers work in all browsers.
+ */
+export function openSseStream(
+  path: string,
+  options: SseStreamOptions
+): () => void {
+  const {
+    signal: externalSignal,
+    onOpen,
+    onEvent,
+    onError,
+    onClose,
+    isTerminalEvent,
+    maxRetries = 5,
+  } = options;
+
+  const controller = new AbortController();
+  let stopped = false;
+  let lastEventId = options.lastEventId;
+  let retryCount = 0;
+
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    controller.abort();
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      stop();
+      return stop;
+    }
+    externalSignal.addEventListener("abort", stop, { once: true });
+  }
+
+  const parseAndDispatchBlock = (rawBlock: string): boolean => {
+    const lines = rawBlock.split(/\r?\n/);
+    let eventName = "message";
+    let eventId: string | undefined;
+    const dataLines: string[] = [];
+
+    for (const line of lines) {
+      if (!line || line.startsWith(":")) continue;
+      const sep = line.indexOf(":");
+      const field = sep === -1 ? line : line.slice(0, sep);
+      const rawVal = sep === -1 ? "" : line.slice(sep + 1);
+      const value = rawVal.startsWith(" ") ? rawVal.slice(1) : rawVal;
+
+      if (field === "event") {
+        eventName = value;
+      } else if (field === "id") {
+        eventId = value;
+      } else if (field === "data") {
+        dataLines.push(value);
+      }
+    }
+
+    if (dataLines.length === 0 && !eventId && eventName === "message") {
+      return false;
+    }
+
+    if (eventId !== undefined) {
+      lastEventId = eventId;
+    }
+
+    const rawData = dataLines.join("\n");
+    let parsedData: unknown = rawData;
+    if (rawData) {
+      try {
+        parsedData = JSON.parse(rawData);
+      } catch {
+        parsedData = rawData;
+      }
+    }
+
+    const frame: SseEventFrame = {
+      id: eventId,
+      event: eventName,
+      data: parsedData,
+      rawData,
+    };
+
+    onEvent(frame);
+    if (isTerminalEvent?.(frame)) {
+      stop();
+      return true;
+    }
+    return false;
+  };
+
+  const connect = async (allow401Retry = true): Promise<void> => {
+    if (stopped) return;
+
+    const headers = new Headers({
+      Accept: "text/event-stream",
+      "Cache-Control": "no-cache",
+    });
+
+    const token = getAccessToken();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+    if (lastEventId) {
+      headers.set("Last-Event-ID", lastEventId);
+    }
+
+    const url = buildUrl(path);
+    try {
+      const res = await fetch(url, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+      });
+
+      if (res.status === 401 && allow401Retry) {
+        refreshPromise ??= refreshAccessToken().finally(() => {
+          refreshPromise = null;
+        });
+        const nextToken = await refreshPromise;
+        if (nextToken && !stopped) {
+          return connect(false);
+        }
+      }
+
+      if (!res.ok) {
+        let message = res.statusText || `HTTP ${res.status}`;
+        let code = `HTTP_${res.status}`;
+        try {
+          const payload = (await res.json()) as ApiErrorPayload;
+          code = payload.error?.code ?? payload.error?.kode ?? code;
+          message = payload.error?.message ?? payload.error?.pesan ?? message;
+        } catch {
+          // Ignore non-JSON error body
+        }
+        const err = new ApiError(res.status, code, message);
+        const retryable = res.status >= 500 || res.status === 429;
+        if (retryable && retryCount < maxRetries && !stopped) {
+          retryCount += 1;
+          onError?.(err, true);
+          const delayMs = Math.min(10_000, 1000 * 2 ** (retryCount - 1));
+          window.setTimeout(() => void connect(true), delayMs);
+          return;
+        }
+        onError?.(err, false);
+        stop();
+        onClose?.();
+        return;
+      }
+
+      if (!res.body) {
+        throw new Error("Stream SSE tidak didukung oleh respons browser.");
+      }
+
+      retryCount = 0;
+      onOpen?.();
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+
+      while (!stopped) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        let boundary = buffer.search(/\r?\n\r?\n/);
+        while (boundary !== -1) {
+          const rawBlock = buffer.slice(0, boundary);
+          const sepMatch = buffer.slice(boundary).match(/^\r?\n\r?\n/);
+          buffer = buffer.slice(boundary + (sepMatch?.[0].length ?? 2));
+          const ended = parseAndDispatchBlock(rawBlock);
+          if (ended) {
+            await reader.cancel().catch(() => undefined);
+            onClose?.();
+            return;
+          }
+          boundary = buffer.search(/\r?\n\r?\n/);
+        }
+      }
+
+      if (!stopped && buffer.trim()) {
+        const ended = parseAndDispatchBlock(buffer);
+        if (ended) {
+          onClose?.();
+          return;
+        }
+      }
+
+      if (!stopped && retryCount < maxRetries) {
+        retryCount += 1;
+        const delayMs = Math.min(10_000, 1000 * 2 ** (retryCount - 1));
+        window.setTimeout(() => void connect(true), delayMs);
+        return;
+      }
+      onClose?.();
+    } catch (err) {
+      if (stopped || (err instanceof DOMException && err.name === "AbortError")) {
+        onClose?.();
+        return;
+      }
+      const normalized =
+        err instanceof Error
+          ? err
+          : new Error("Koneksi stream evaluasi terputus.");
+      if (retryCount < maxRetries && !stopped) {
+        retryCount += 1;
+        onError?.(normalized, true);
+        const delayMs = Math.min(10_000, 1000 * 2 ** (retryCount - 1));
+        window.setTimeout(() => void connect(true), delayMs);
+        return;
+      }
+      onError?.(normalized, false);
+      onClose?.();
+    }
+  };
+
+  void connect(true);
+  return stop;
 }
 
 export async function checkApiHealth(): Promise<{ ok: boolean; text: string }> {
@@ -368,11 +620,51 @@ export function getFriendlyErrorMessage(err: unknown): string {
 
   switch (err.code) {
     case "UNAUTHORIZED":
+    case "TIDAK_LOGIN":
       return err.message && err.message.toLowerCase() !== "unauthorized"
         ? err.message
         : "Sesi Anda telah berakhir. Silakan masuk kembali.";
     case "FORBIDDEN_ROLE":
+    case "DILARANG":
       return err.message || "Aksi ini khusus untuk akun Pemilik warung.";
+    case "SESI_KEDALUWARSA":
+      return (
+        err.message ||
+        "Sesi pertanyaan sudah kedaluwarsa (melebihi 24 jam). Mulai evaluasi baru untuk melanjutkan."
+      );
+    case "KONFLIK_VERSI":
+      return (
+        err.message ||
+        "Sesi evaluasi diperbarui di tab atau perangkat lain. Data terbaru sedang dimuat ulang."
+      );
+    case "JAWABAN_TIDAK_VALID":
+    case "VALIDASI":
+      return (
+        err.message ||
+        "Ada jawaban yang belum sesuai batas atau format yang diminta. Periksa kembali isian Anda."
+      );
+    case "RUN_AKTIF":
+      return (
+        err.message ||
+        "Masih ada evaluasi agen yang berjalan. Lanjutkan sesi aktif yang tersedia."
+      );
+    case "BATAS_LANGKAH":
+      return (
+        err.message ||
+        "Agen mencapai batas langkah otomatis. Ringkasan sementara tetap dapat ditinjau."
+      );
+    case "LLM_TIDAK_TERSEDIA":
+      return (
+        err.message ||
+        "Layanan AI sedang sibuk atau tidak tersedia. Coba ulangi atau gunakan mode simulasi."
+      );
+    case "VALIDATOR_MENOLAK":
+      return (
+        err.message ||
+        "Validasi server menolak angka atau perubahan ini. Periksa kembali nilainya."
+      );
+    case "BATAS_LAJU":
+      return err.message || "Terlalu banyak permintaan dalam waktu singkat. Coba sebentar lagi.";
     case "APPROVAL_REQUIRED":
       return (
         err.message ||

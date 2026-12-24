@@ -7,12 +7,13 @@ export function Navbar() {
   const { pathname } = useLocation();
   const { resetDemoData } = useWarung();
 
-  // Halaman /, /login, /register, /dashboard, dan /menu-hari-ini punya header sendiri
+  // Halaman /, /login, /register, /dashboard, /evaluasi, dan /menu-hari-ini punya header sendiri
   if (
     pathname === "/" ||
     pathname === "/login" ||
     pathname === "/register" ||
     pathname === "/dashboard" ||
+    pathname === "/evaluasi" ||
     pathname === "/menu-hari-ini"
   ) {
     return null;

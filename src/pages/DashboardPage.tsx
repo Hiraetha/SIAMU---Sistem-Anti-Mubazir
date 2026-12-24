@@ -2,17 +2,13 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowCounterClockwise,
-  ArrowLeft,
   ArrowRight,
-  ArrowsClockwise,
   Calculator,
   CaretLeft,
   CaretRight,
   CheckCircle,
   Checks,
   CircleNotch,
-  ClipboardText,
   Cpu,
   Lock,
   MagnifyingGlass,
@@ -21,9 +17,6 @@ import {
   Question,
   Receipt,
   ShieldCheck,
-  SignIn,
-  SignOut,
-  SlidersHorizontal,
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
@@ -33,6 +26,7 @@ import { RecipeDropdown } from "../components/RecipeDropdown";
 import { NotaImportModal } from "../components/NotaImportModal";
 import { AgentRunnerModal } from "../components/AgentRunnerModal";
 import { QuickGuideModal } from "../components/QuickGuideModal";
+import { DashboardMenuDropdown } from "../components/DashboardMenuDropdown";
 import { getFriendlyErrorMessage } from "../lib/apiClient";
 import { evaluasiQueryKeys } from "../lib/queryClient";
 import {
@@ -418,7 +412,7 @@ export function DashboardPage() {
     <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden bg-mint-canvas text-mint-ink font-body antialiased selection:bg-spring-mint selection:text-mint-ink">
       <div className="mx-auto flex min-h-[100dvh] lg:h-[100dvh] max-w-[1380px] flex-col gap-3 px-4 py-3.5 sm:px-6 lg:py-4">
         {/* Top Contextual Header */}
-        <header className="lp-reveal flex shrink-0 flex-wrap items-center justify-between gap-2.5">
+        <header className="lp-reveal relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
             <Link
               to="/"
@@ -498,57 +492,30 @@ export function DashboardPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <Link
-              to="/"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 py-1.5 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle"
-            >
-              <ArrowLeft size={14} weight="bold" aria-hidden="true" />
-              <span className="hidden sm:inline">Beranda</span>
-            </Link>
-
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setGuideModalOpen(true)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 py-1.5 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:border-mint-ink hover:bg-mint-subtle"
+              aria-label="Cara Pakai"
+              title="Cara Pakai"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-mint-outline bg-mint-card text-mint-ink transition-colors duration-150 hover:border-mint-ink hover:bg-mint-subtle"
             >
-              <Question size={15} weight="bold" aria-hidden="true" />
-              <span>Cara Pakai</span>
+              <Question size={18} weight="bold" aria-hidden="true" />
             </button>
 
-            <Link
-              to="/operasional"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 py-1.5 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle"
-            >
-              <SlidersHorizontal size={14} weight="bold" aria-hidden="true" />
-              <span>Operasional</span>
-            </Link>
-
-            <Link
-              to="/evaluasi"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 py-1.5 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle"
-            >
-              <ClipboardText size={14} weight="bold" aria-hidden="true" />
-              <span>Evaluasi</span>
-              {pendingEvalCount > 0 && (
-                <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-spring-mint px-1.5 text-[11px] font-bold text-mint-ink">
-                  {pendingEvalCount}
-                </span>
-              )}
-            </Link>
-
-            <Link
-              to="/menu-hari-ini"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 py-1.5 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle"
-            >
-              <span>Menu Publik</span>
-              <ArrowRight size={13} weight="bold" aria-hidden="true" />
-            </Link>
+            <DashboardMenuDropdown
+              pendingEvalCount={pendingEvalCount}
+              isAuthenticated={isAuthenticated}
+              loadingLive={loadingLive}
+              onSync={() => void syncFromBackend()}
+              onLogout={() => void handleLogout()}
+              onResetDemo={handleResetDemo}
+            />
 
             <button
               type="button"
               onClick={() => setAgentModalOpen(true)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] bg-mint-ink px-3.5 py-1.5 text-[13px] font-semibold text-mint-on-dark transition-colors duration-150 hover:bg-mint-ink-hover"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] bg-mint-ink px-4 py-1.5 text-[13px] font-semibold text-mint-on-dark transition-colors duration-150 hover:bg-mint-ink-hover"
             >
               <Cpu size={15} weight="bold" aria-hidden="true" />
               <span>Agen AI</span>
@@ -557,62 +524,11 @@ export function DashboardPage() {
             <button
               type="button"
               onClick={() => setNotaModalOpen(true)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[36px] border border-mint-ink bg-spring-mint px-3.5 py-1.5 text-[13px] font-semibold text-mint-ink transition-[background-color,transform] duration-150 ease-out hover:-translate-y-0.5 hover:bg-spring-mint-hover active:translate-y-0 motion-reduce:transform-none"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[36px] border border-mint-ink bg-spring-mint px-4 py-1.5 text-[13px] font-semibold text-mint-ink transition-[background-color,transform] duration-150 ease-out hover:-translate-y-0.5 hover:bg-spring-mint-hover active:translate-y-0 motion-reduce:transform-none"
             >
               <Receipt size={15} weight="bold" aria-hidden="true" />
               <span>Scan &amp; Impor Nota</span>
             </button>
-
-            {isAuthenticated ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void syncFromBackend()}
-                  disabled={loadingLive}
-                  aria-label="Muat ulang data dari server API"
-                  className="inline-flex min-h-[40px] items-center justify-center rounded-full border border-mint-outline bg-mint-card px-2.5 text-mint-ink hover:bg-mint-subtle disabled:opacity-50"
-                >
-                  <ArrowsClockwise
-                    size={15}
-                    weight="bold"
-                    aria-hidden="true"
-                    className={loadingLive ? "animate-spin" : ""}
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleLogout()}
-                  aria-label="Keluar dari akun"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 text-[13px] font-semibold text-mint-muted hover:bg-mint-subtle hover:text-mint-ink"
-                >
-                  <SignOut size={15} weight="bold" aria-hidden="true" />
-                  <span className="hidden md:inline">Keluar</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={handleResetDemo}
-                  aria-label="Reset data demo ke awal"
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-[28px] border border-mint-outline bg-mint-card px-3 text-[13px] font-semibold text-mint-muted hover:bg-mint-subtle hover:text-mint-ink"
-                >
-                  <ArrowCounterClockwise
-                    size={14}
-                    weight="bold"
-                    aria-hidden="true"
-                  />
-                  <span className="hidden xl:inline">Reset</span>
-                </button>
-                <Link
-                  to="/login"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 text-[13px] font-semibold text-mint-ink hover:bg-mint-subtle"
-                >
-                  <SignIn size={15} weight="bold" aria-hidden="true" />
-                  <span>Masuk</span>
-                </Link>
-              </>
-            )}
           </div>
         </header>
 

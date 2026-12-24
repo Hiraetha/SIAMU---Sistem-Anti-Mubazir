@@ -268,7 +268,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
         setGeneratedResep({
           draft: {
             namaMenu: resepTema.trim()
-              ? `Tumis ${resepTema.trim()} Kemangi FEFO`
+              ? `Olahan ${resepTema.trim()} (Ide FEFO)`
               : "Ayam Suwir Kemangi Pedas Manis (Ide FEFO)",
             kategori: "Lauk Utama",
             deskripsi:
@@ -473,16 +473,16 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="dash-fade flex max-h-[90dvh] w-full max-w-[820px] flex-col gap-4 overflow-hidden rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-ink bg-mint-card p-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:p-6">
-        <header className="flex items-start justify-between gap-3 border-b border-mint-outline pb-3">
-          <div className="flex flex-col gap-1">
-            <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-spring-mint px-2.5 py-0.5 text-[12px] font-bold text-mint-ink">
-              <Cpu size={14} weight="bold" aria-hidden="true" />
-              <span>Agen Perencana Dapur (Mastra)</span>
+      <div className="dash-fade flex max-h-[92dvh] w-full max-w-[920px] flex-col gap-3 overflow-hidden rounded-tl-[8px] rounded-tr-[32px] rounded-br-[32px] rounded-bl-[32px] border border-mint-ink bg-mint-card p-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:p-5">
+        <header className="flex items-center justify-between gap-3 border-b border-mint-outline pb-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-spring-mint px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
+              <Cpu size={13} weight="bold" aria-hidden="true" />
+              <span>Agen AI Dapur</span>
             </span>
             <h2
               id="modal-agent-title"
-              className="font-display text-[22px] font-bold leading-tight text-mint-ink"
+              className="font-display text-[19px] font-bold leading-tight text-mint-ink sm:text-[20px]"
             >
               Jalankan Agen Menu, HPP, dan Draf Approval
             </h2>
@@ -492,37 +492,35 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Tutup dialog agen AI"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
           >
-            <X size={18} weight="bold" aria-hidden="true" />
+            <X size={16} weight="bold" aria-hidden="true" />
           </button>
         </header>
 
         {!isAuthenticated ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-mint-ink bg-mint-canvas p-3.5 text-[13px] text-mint-ink">
-            <span>
-              Mode Demo aktif: klik tombol di bawah untuk menjalankan simulasi
-              Agen AI lokal, atau masuk sebagai Pemilik untuk API live.
+          <div className="flex items-center justify-between gap-3 rounded-[14px] border border-mint-outline bg-mint-canvas px-3.5 py-2 text-[12px] text-mint-ink">
+            <span className="min-w-0">
+              <strong>Mode Demo:</strong> hasil di bawah adalah simulasi lokal. Masuk sebagai Pemilik untuk API live.
             </span>
             <Link
               to="/login"
-              className="inline-flex min-h-[38px] items-center rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark"
+              className="inline-flex min-h-[32px] shrink-0 items-center rounded-full bg-mint-ink px-3.5 text-[12px] font-semibold text-mint-on-dark"
             >
-              Masuk Akun Pemilik
+              Masuk Pemilik
             </Link>
           </div>
         ) : !isOwner ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-mint-ink bg-mint-canvas p-3.5 text-[13px] font-medium text-mint-ink">
-            <span>
-              Akun Anda login sebagai Staf (pendaftar baru setelah Pemilik
-              pertama otomatis menjadi Staf). Agen AI khusus Pemilik.
+          <div className="flex items-center justify-between gap-3 rounded-[14px] border border-mint-outline bg-mint-canvas px-3.5 py-2 text-[12px] font-medium text-mint-ink">
+            <span className="min-w-0">
+              Login sebagai <strong>Staf</strong> (pendaftar setelah Pemilik pertama otomatis Staf). Simpan ke server khusus Pemilik.
             </span>
             <button
               type="button"
               onClick={() => void logout()}
-              className="min-h-[38px] rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark"
+              className="min-h-[32px] shrink-0 rounded-full bg-mint-ink px-3.5 text-[12px] font-semibold text-mint-on-dark"
             >
-              Keluar ke Mode Demo
+              Keluar ke Demo
             </button>
           </div>
         ) : null}
@@ -530,30 +528,50 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
         {errorMsg && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[14px] border border-red-300 bg-red-50 px-3.5 py-2.5 text-[13px] font-medium text-red-700"
+            className="flex items-center justify-between gap-2 rounded-[12px] border border-red-300 bg-red-50 px-3 py-2 text-[12px] font-medium text-red-700"
           >
-            <WarningCircle
-              size={18}
-              weight="bold"
-              aria-hidden="true"
-              className="mt-0.5 shrink-0 text-red-600"
-            />
-            <span>{errorMsg}</span>
+            <div className="flex items-start gap-2">
+              <WarningCircle
+                size={16}
+                weight="bold"
+                aria-hidden="true"
+                className="mt-0.5 shrink-0 text-red-600"
+              />
+              <span>{errorMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorMsg("")}
+              aria-label="Tutup pesan error"
+              className="shrink-0 rounded-full p-0.5 text-red-600 hover:bg-red-100"
+            >
+              <X size={14} weight="bold" aria-hidden="true" />
+            </button>
           </div>
         )}
 
         {!errorMsg && statusMsg && (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-[14px] border border-mint-ink bg-spring-mint/60 px-3.5 py-2.5 text-[13px] font-semibold text-mint-ink"
+            className="flex items-center justify-between gap-2 rounded-[12px] border border-mint-ink bg-spring-mint/55 px-3 py-2 text-[12px] font-semibold text-mint-ink"
           >
-            <CheckCircle
-              size={18}
-              weight="bold"
-              aria-hidden="true"
-              className="mt-0.5 shrink-0"
-            />
-            <span>{statusMsg}</span>
+            <div className="flex items-start gap-2">
+              <CheckCircle
+                size={16}
+                weight="bold"
+                aria-hidden="true"
+                className="mt-0.5 shrink-0"
+              />
+              <span>{statusMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStatusMsg("")}
+              aria-label="Tutup pesan status"
+              className="shrink-0 rounded-full p-0.5 text-mint-ink hover:bg-mint-card/60"
+            >
+              <X size={14} weight="bold" aria-hidden="true" />
+            </button>
           </div>
         )}
 
@@ -561,7 +579,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
         <div
           role="tablist"
           aria-label="Fitur Agen AI"
-          className="grid grid-cols-3 gap-1 rounded-[18px] border border-mint-outline bg-mint-subtle p-1"
+          className="grid grid-cols-3 gap-1 rounded-[16px] border border-mint-outline bg-mint-subtle p-1"
         >
           {(
             [
@@ -580,7 +598,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                 setErrorMsg("");
                 setStatusMsg("");
               }}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[14px] px-3 text-[13px] font-semibold transition-colors ${
+              className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-[12px] px-3 text-[13px] font-semibold transition-colors ${
                 activeTab === id
                   ? "bg-mint-ink text-mint-on-dark"
                   : "text-mint-muted hover:text-mint-ink"

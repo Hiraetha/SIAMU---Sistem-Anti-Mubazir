@@ -16,6 +16,7 @@ import {
   MagnifyingGlass,
   Minus,
   Plus,
+  Question,
   Receipt,
   ShieldCheck,
   SignIn,
@@ -29,6 +30,7 @@ import { useWarung } from "../context/WarungContext";
 import { RecipeDropdown } from "../components/RecipeDropdown";
 import { NotaImportModal } from "../components/NotaImportModal";
 import { AgentRunnerModal } from "../components/AgentRunnerModal";
+import { QuickGuideModal } from "../components/QuickGuideModal";
 import { getFriendlyErrorMessage } from "../lib/apiClient";
 import {
   hargaApi,
@@ -114,6 +116,8 @@ export function DashboardPage() {
 
   const [notaModalOpen, setNotaModalOpen] = useState(false);
   const [agentModalOpen, setAgentModalOpen] = useState(false);
+  const [guideModalOpen, setGuideModalOpen] = useState(false);
+  const [hasAdjustedCalc, setHasAdjustedCalc] = useState(false);
 
   const [bannerState, setBannerState] = useState<"idle" | "ok" | "error">("idle");
   const [bannerMessage, setBannerMessage] = useState<string>("");
@@ -232,10 +236,12 @@ export function DashboardPage() {
   };
 
   const updatePortions = (next: number) => {
+    setHasAdjustedCalc(true);
     setPortions(Math.min(100, Math.max(10, next)));
   };
 
   const updateMargin = (next: number) => {
+    setHasAdjustedCalc(true);
     setTargetMargin(Math.min(60, Math.max(20, next)));
   };
 
@@ -384,6 +390,7 @@ export function DashboardPage() {
     setBannerMessage("");
     setRecentScannedIds([]);
     setGate2ApprovedLocal(false);
+    setHasAdjustedCalc(false);
   };
 
   const handleLogout = async () => {
@@ -483,6 +490,15 @@ export function DashboardPage() {
               <ArrowLeft size={14} weight="bold" aria-hidden="true" />
               <span className="hidden sm:inline">Beranda</span>
             </Link>
+
+            <button
+              type="button"
+              onClick={() => setGuideModalOpen(true)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3 py-1.5 text-[13px] font-semibold text-mint-ink transition-colors duration-150 hover:border-mint-ink hover:bg-mint-subtle"
+            >
+              <Question size={15} weight="bold" aria-hidden="true" />
+              <span>Cara Pakai</span>
+            </button>
 
             <Link
               to="/operasional"
@@ -1459,6 +1475,26 @@ export function DashboardPage() {
       <AgentRunnerModal
         open={agentModalOpen}
         onClose={() => setAgentModalOpen(false)}
+      />
+      <QuickGuideModal
+        open={guideModalOpen}
+        onClose={() => setGuideModalOpen(false)}
+        progress={{
+          hasImportedNota: recentScannedIds.length > 0,
+          hasAdjustedCalculator: hasAdjustedCalc,
+          hasApprovedGate: approvedCount > 0,
+          hasPublishedMenu: gate3Approved,
+        }}
+        isLiveMode={dataSource === "live"}
+        onOpenNotaImport={() => setNotaModalOpen(true)}
+        onFocusCalculator={() => {
+          const el = document.getElementById("input-porsi");
+          if (el) {
+            el.focus();
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        }}
+        onOpenAgentRunner={() => setAgentModalOpen(true)}
       />
     </div>
   );

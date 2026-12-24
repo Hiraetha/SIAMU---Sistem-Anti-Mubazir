@@ -611,11 +611,11 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
         </div>
 
         {activeTab === "rencana" && (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 md:grid-cols-12">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-1.5 md:grid-cols-12">
           {/* Left: Trigger form */}
           <form
             onSubmit={handleRunAgent}
-            className="flex flex-col gap-3 md:col-span-6"
+            className="flex flex-col gap-2.5 md:col-span-6"
           >
             <div className="grid grid-cols-2 gap-2.5">
               <div className="flex flex-col gap-1">
@@ -630,7 +630,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                   type="date"
                   value={tanggal}
                   onChange={(e) => setTanggal(e.target.value)}
-                  className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                  className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-2 focus:ring-spring-mint/70"
                 />
               </div>
               <div className="flex flex-col gap-1">
@@ -647,7 +647,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                   max={500}
                   value={targetPorsi}
                   onChange={(e) => setTargetPorsi(e.target.value)}
-                  className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                  className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-2 focus:ring-spring-mint/70"
                 />
               </div>
             </div>
@@ -663,7 +663,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                 id="agent-mode"
                 value={mode}
                 onChange={(e) => setMode(e.target.value as AgentMode)}
-                className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-2 focus:ring-spring-mint/70"
               >
                 <option value="llm">LLM (dengan fallback deterministik)</option>
                 <option value="aturan">
@@ -684,7 +684,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                 rows={3}
                 value={tujuan}
                 onChange={(e) => setTujuan(e.target.value)}
-                className="rounded-[12px] border border-mint-outline bg-mint-card p-3 text-[13px]"
+                className="rounded-[12px] border border-mint-outline bg-mint-card p-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-2 focus:ring-spring-mint/70"
               />
             </div>
 
@@ -701,7 +701,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                 value={catatan}
                 onChange={(e) => setCatatan(e.target.value)}
                 placeholder="Misal: hindari menu gorengan berat"
-                className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-2 focus:ring-spring-mint/70"
               />
             </div>
 
@@ -848,10 +848,10 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
 
         {/* TAB 2: GENERATOR RESEP BARU DARI STOK / FEFO */}
         {activeTab === "resep" && (
-          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 md:grid-cols-12">
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-1.5 md:grid-cols-12">
             <form
               onSubmit={handleGenerateResep}
-              className="flex flex-col gap-3 md:col-span-5"
+              className="flex flex-col gap-2.5 md:col-span-5"
             >
               <div className="flex flex-col gap-1">
                 <label
@@ -866,7 +866,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                   value={resepTema}
                   onChange={(e) => setResepTema(e.target.value)}
                   placeholder="Misal: pedas rumahan, kuah segar, hemat"
-                  className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                  className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-2 focus:ring-spring-mint/70"
                 />
               </div>
 
@@ -885,7 +885,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                     max={200}
                     value={resepPorsi}
                     onChange={(e) => setResepPorsi(e.target.value)}
-                    className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                    className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-2 focus:ring-spring-mint/70"
                   />
                 </div>
                 <div className="flex flex-col gap-1">
@@ -902,7 +902,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                     max={80}
                     value={resepMargin}
                     onChange={(e) => setResepMargin(e.target.value)}
-                    className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                    className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-2 focus:ring-spring-mint/70"
                   />
                 </div>
               </div>
@@ -1108,10 +1108,10 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
 
         {/* TAB 3: RISET PASAR / TREN RESEP VIA WEB BROWSING */}
         {activeTab === "riset" && (
-          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 md:grid-cols-12">
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-1.5 md:grid-cols-12">
             <form
               onSubmit={handleRunRisetWeb}
-              className="flex flex-col gap-3 md:col-span-5"
+              className="flex flex-col gap-2.5 md:col-span-5"
             >
               <div className="flex flex-col gap-1">
                 <label
@@ -1127,7 +1127,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                   value={risetQuery}
                   onChange={(e) => setRisetQuery(e.target.value)}
                   placeholder="Contoh: Harga pasar ayam fillet terbaru di Jawa Barat dan tren menu rice bowl Rp 18.000"
-                  className="rounded-[12px] border border-mint-outline bg-mint-card p-3 text-[13px]"
+                  className="rounded-[12px] border border-mint-outline bg-mint-card p-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-2 focus:ring-spring-mint/70"
                 />
               </div>
 
@@ -1144,7 +1144,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                   onChange={(e) =>
                     setRisetFokus(e.target.value as RisetWebFokus)
                   }
-                  className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                  className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-2 focus:ring-spring-mint/70"
                 >
                   <option value="harga_pasar">Harga Pasar Bahan</option>
                   <option value="pesaing">Analisis Pesaing</option>
@@ -1166,7 +1166,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                   value={risetUrl}
                   onChange={(e) => setRisetUrl(e.target.value)}
                   placeholder="https://..."
-                  className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                  className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-2 focus:ring-spring-mint/70"
                 />
               </div>
 

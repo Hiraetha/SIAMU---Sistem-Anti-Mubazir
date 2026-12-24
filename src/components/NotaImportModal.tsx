@@ -515,7 +515,7 @@ export function NotaImportModal({
         )}
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto pr-1">
+        <div className="flex-1 overflow-y-auto p-1.5">
           {!staged ? (
             <form onSubmit={handleUploadOrCreate} className="flex flex-col gap-4">
               {/* Source mode tabs */}

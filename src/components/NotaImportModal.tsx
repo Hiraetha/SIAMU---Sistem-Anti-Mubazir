@@ -34,19 +34,15 @@ interface NotaImportModalProps {
 type ImportTab = "foto" | "teks" | "csv" | "manual";
 
 const MAX_FOTO_BYTES = 10 * 1024 * 1024;
+const MAX_CSV_BYTES = 2 * 1024 * 1024;
 const ALLOWED_FOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const CSV_TEMPLATE_HEADER =
+  "namaBahan,qty,satuan,hargaTotal,tglKedaluwarsa";
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function escapeCsvCell(value: string): string {
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
 }
 
 function downloadCsvFile(content: string, filename: string): void {
@@ -81,9 +77,7 @@ export function NotaImportModal({
   const [tglNota, setTglNota] = useState(() => getTodayJakartaIso());
   const [supplierId, setSupplierId] = useState("");
   const [rawText, setRawText] = useState("");
-  const [csvText, setCsvText] = useState(
-    "namaBahan,qty,satuan,hargaTotal,tglKedaluwarsa\nDada Ayam Fillet,2,kg,92000,2026-12-25"
-  );
+  const [csvText, setCsvText] = useState("");
 
   // Manual row fields
   const [manualNama, setManualNama] = useState("");
@@ -165,14 +159,20 @@ export function NotaImportModal({
     setStatusMsg("");
     if (!selected) return;
     if (!selected.name.toLowerCase().endsWith(".csv") && selected.type !== "text/csv") {
-      setErrorMsg("Pilih file dengan format .csv.");
+      setErrorMsg("Pilih file dengan format .csv (UTF-8, pemisah koma atau titik koma).");
+      return;
+    }
+    if (selected.size > MAX_CSV_BYTES) {
+      setErrorMsg("Ukuran file CSV maksimal 2 MB.");
       return;
     }
     try {
       const content = await selected.text();
       setCsvText(content.trim());
       setCsvFileName(selected.name);
-      setStatusMsg(`File "${selected.name}" berhasil dimuat. Periksa isi atau lanjutkan proses.`);
+      setStatusMsg(
+        `File "${selected.name}" (${formatFileSize(selected.size)}) berhasil dimuat. Klik "Proses ke Tabel Staging" untuk validasi per baris.`
+      );
     } catch {
       setErrorMsg("Gagal membaca isi file CSV.");
     }
@@ -185,36 +185,13 @@ export function NotaImportModal({
     void handleSelectCsvFile(dropped);
   };
 
-  const handleDownloadCurrentCsv = () => {
-    const content = csvText.trim();
-    if (!content) {
-      setErrorMsg("Isi data CSV terlebih dahulu sebelum mengunduh.");
-      return;
-    }
+  const handleDownloadCsvTemplate = () => {
     setErrorMsg("");
-    const filename = `impor-stok-siamu-${tglNota || getTodayJakartaIso()}.csv`;
-    downloadCsvFile(content, filename);
-    setStatusMsg(`File "${filename}" berhasil diunduh.`);
-  };
-
-  const handleDownloadStagedCsv = () => {
-    const rows = staged?.rows ?? staged?.baris ?? [];
-    if (rows.length === 0) return;
-    const header = "namaBahan,qty,satuan,hargaTotal,tglKedaluwarsa";
-    const lines = rows.map((row) => {
-      const edit = rowEdits[row.rowId];
-      return [
-        escapeCsvCell(row.namaBahan ?? ""),
-        escapeCsvCell(edit?.qty ?? String(row.qty ?? 1)),
-        escapeCsvCell(edit?.satuan ?? row.satuan ?? "gram"),
-        escapeCsvCell(edit?.hargaTotal ?? String(row.hargaTotal ?? 0)),
-        escapeCsvCell(edit?.tglKedaluwarsa ?? row.tglKedaluwarsa?.slice(0, 10) ?? ""),
-      ].join(",");
-    });
-    const filename = `hasil-staging-stok-${tglNota || getTodayJakartaIso()}.csv`;
-    downloadCsvFile([header, ...lines].join("\n"), filename);
-    setErrorMsg("");
-    setStatusMsg(`Output CSV "${filename}" berhasil diunduh.`);
+    const filename = "templat-impor-stok-siamu.csv";
+    downloadCsvFile(`${CSV_TEMPLATE_HEADER}\n`, filename);
+    setStatusMsg(
+      `Templat kosong "${filename}" berhasil diunduh. Isi di Excel/Sheets lalu unggah kembali ke kotak di bawah.`
+    );
   };
 
   const hydrateStaged = (dto: ImporStokDto) => {
@@ -730,19 +707,19 @@ export function NotaImportModal({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-col">
                       <span className="text-[13px] font-semibold text-mint-ink">
-                        Impor &amp; Unduh File CSV Stok
+                        Impor Stok dari File CSV
                       </span>
                       <span className="text-[12px] text-mint-muted">
-                        Unggah file .csv dari komputer atau unduh template/output CSV siap pakai.
+                        Unduh templat kosong (header saja), isi data stok, lalu unggah untuk divalidasi per baris sebelum disimpan.
                       </span>
                     </div>
                     <button
                       type="button"
-                      onClick={handleDownloadCurrentCsv}
+                      onClick={handleDownloadCsvTemplate}
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink hover:bg-spring-mint-hover"
                     >
                       <DownloadSimple size={15} weight="bold" aria-hidden="true" />
-                      <span>Unduh File CSV</span>
+                      <span>Unduh Templat CSV</span>
                     </button>
                   </div>
 
@@ -780,7 +757,7 @@ export function NotaImportModal({
                             : "Klik atau tarik file .csv ke sini"}
                         </span>
                         <span className="text-[11px] text-mint-muted">
-                          Kolom: namaBahan, qty, satuan, hargaTotal, tglKedaluwarsa
+                          UTF-8 · Pemisah koma (,) atau titik koma (;) · Maksimal 2 MB
                         </span>
                       </div>
                     </div>
@@ -794,13 +771,14 @@ export function NotaImportModal({
                       htmlFor="nota-csv"
                       className="text-[12px] font-semibold text-mint-ink"
                     >
-                      Pratinjau &amp; Edit Data CSV
+                      Pratinjau Isi CSV (atau tempel langsung)
                     </label>
                     <textarea
                       id="nota-csv"
                       rows={4}
                       value={csvText}
                       onChange={(e) => setCsvText(e.target.value)}
+                      placeholder={`${CSV_TEMPLATE_HEADER}\nDada Ayam Fillet,2,kg,92000,2026-12-25`}
                       className="rounded-[12px] border border-mint-outline bg-mint-card p-3 font-mono text-[12px] text-mint-ink"
                     />
                   </div>
@@ -952,21 +930,9 @@ export function NotaImportModal({
                     </span>
                   ) : null}
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="rounded-full bg-spring-mint px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
-                    {stagedRows.length} baris staging
-                  </span>
-                  {stagedRows.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleDownloadStagedCsv}
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-mint-ink bg-mint-card px-3 text-[12px] font-semibold text-mint-ink hover:bg-spring-mint"
-                    >
-                      <DownloadSimple size={14} weight="bold" aria-hidden="true" />
-                      <span>Unduh Output CSV</span>
-                    </button>
-                  )}
-                </div>
+                <span className="rounded-full bg-spring-mint px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
+                  {stagedRows.length} baris staging
+                </span>
               </div>
 
               {duplicatePrompt && (
@@ -1009,6 +975,11 @@ export function NotaImportModal({
                             <span className="font-display text-[15px] font-bold text-mint-ink">
                               {row.namaBahan}
                             </span>
+                            {!edit.bahanId && (
+                              <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                                Belum ada di Master Bahan
+                              </span>
+                            )}
                             {row.perluCek && (
                               <span className="rounded-full border border-mint-ink bg-spring-mint px-2 py-0.5 text-[11px] font-bold text-mint-ink">
                                 Perlu Cek (OCR rendah)
@@ -1040,6 +1011,12 @@ export function NotaImportModal({
                             <span>Terima baris</span>
                           </label>
                         </div>
+
+                        {!edit.bahanId && (
+                          <p className="text-[11px] text-mint-muted">
+                            Bahan ini belum cocok di Master Bahan (tidak dibuat otomatis). Pilih dari daftar Master Bahan di bawah atau tambahkan dulu di menu Operasional.
+                          </p>
+                        )}
 
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                           <select

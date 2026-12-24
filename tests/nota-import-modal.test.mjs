@@ -48,27 +48,47 @@ test("NotaImportModal uses custom drag-and-drop upload area instead of raw nativ
   );
 });
 
-test("NotaImportModal CSV tab and staging support downloadable CSV file output", () => {
+test("NotaImportModal CSV follows FR-CSV-01..04 (user input, blank template download, 2 MB limit, no staging CSV output)", () => {
   const src = readModal();
   assert.match(
     src,
     /text\/csv/,
-    "CSV feature should create a text/csv Blob for file download"
+    "CSV template download should create a text/csv Blob"
   );
   assert.match(
     src,
     /\.download\s*=/,
-    "CSV download helper should trigger a real file download"
+    "CSV template download should trigger a real file download"
   );
   assert.match(
     src,
-    /Unduh .*CSV/i,
-    "Should render a clear 'Unduh ... CSV' download button"
+    /Unduh Templat CSV/i,
+    "Should label the download button as 'Unduh Templat CSV'"
+  );
+  assert.doesNotMatch(
+    src,
+    /Unduh Output CSV|handleDownloadStagedCsv/i,
+    "Staging/agent view must NOT export CSV output (only Audit Log exports CSV)"
+  );
+  assert.match(
+    src,
+    /MAX_CSV_BYTES\s*=\s*2\s*\*\s*1024\s*\*\s*1024/,
+    "CSV upload should enforce a 2 MB maximum file size limit"
+  );
+  assert.match(
+    src,
+    /UTF-8/i,
+    "CSV dropzone should state UTF-8 format requirement"
   );
   assert.match(
     src,
     /accept="\.csv,text\/csv"/,
-    "CSV tab should also allow uploading a .csv file"
+    "CSV tab should allow uploading a .csv file"
+  );
+  assert.match(
+    src,
+    /tidak dibuat otomatis/i,
+    "Staging should clarify that unmatched ingredients are not auto-created in Master Bahan"
   );
 });
 

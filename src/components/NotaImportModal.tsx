@@ -37,7 +37,12 @@ const MAX_FOTO_BYTES = 10 * 1024 * 1024;
 const MAX_CSV_BYTES = 2 * 1024 * 1024;
 const ALLOWED_FOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const CSV_TEMPLATE_HEADER =
-  "namaBahan,qty,satuan,hargaTotal,tglKedaluwarsa";
+  "namaBahan;qty;satuan;hargaTotal;tglKedaluwarsa";
+const CSV_TEMPLATE_EXCEL_CONTENT = `sep=;\r\n${CSV_TEMPLATE_HEADER}\r\n`;
+
+function stripCsvExcelDirective(content: string): string {
+  return content.replace(/^\uFEFF?sep=.\r?\n/i, "").trim();
+}
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -46,7 +51,7 @@ function formatFileSize(bytes: number): string {
 }
 
 function downloadCsvFile(content: string, filename: string): void {
-  const blob = new Blob(["\uFEFF" + content], {
+  const blob = new Blob([content], {
     type: "text/csv;charset=utf-8;",
   });
   const url = URL.createObjectURL(blob);
@@ -167,8 +172,8 @@ export function NotaImportModal({
       return;
     }
     try {
-      const content = await selected.text();
-      setCsvText(content.trim());
+      const content = stripCsvExcelDirective(await selected.text());
+      setCsvText(content);
       setCsvFileName(selected.name);
       setStatusMsg(
         `File "${selected.name}" (${formatFileSize(selected.size)}) berhasil dimuat. Klik "Proses ke Tabel Staging" untuk validasi per baris.`
@@ -188,9 +193,9 @@ export function NotaImportModal({
   const handleDownloadCsvTemplate = () => {
     setErrorMsg("");
     const filename = "templat-impor-stok-siamu.csv";
-    downloadCsvFile(`${CSV_TEMPLATE_HEADER}\n`, filename);
+    downloadCsvFile(CSV_TEMPLATE_EXCEL_CONTENT, filename);
     setStatusMsg(
-      `Templat kosong "${filename}" berhasil diunduh. Isi di Excel/Sheets lalu unggah kembali ke kotak di bawah.`
+      `Templat kosong "${filename}" berhasil diunduh. Kolom otomatis terpisah rapi di Excel, silakan isi datanya lalu unggah kembali.`
     );
   };
 
@@ -253,14 +258,15 @@ export function NotaImportModal({
           supplierId: supplierId || undefined,
         });
       } else if (tab === "csv") {
-        if (!csvText.trim()) {
-          setErrorMsg("Isi teks CSV terlebih dahulu.");
+        const cleanCsv = stripCsvExcelDirective(csvText);
+        if (!cleanCsv) {
+          setErrorMsg("Unggah file CSV atau isi data CSV terlebih dahulu.");
           setBusy(false);
           return;
         }
         result = await imporStokApi.create({
           tipe: "csv",
-          csvText: csvText.trim(),
+          csvText: cleanCsv,
           nomorNota: nomorNota.trim() || undefined,
           tglNota: tglNota || undefined,
           supplierId: supplierId || undefined,
@@ -778,7 +784,7 @@ export function NotaImportModal({
                       rows={4}
                       value={csvText}
                       onChange={(e) => setCsvText(e.target.value)}
-                      placeholder={`${CSV_TEMPLATE_HEADER}\nDada Ayam Fillet,2,kg,92000,2026-12-25`}
+                      placeholder={`${CSV_TEMPLATE_HEADER}\nDada Ayam Fillet;2;kg;92000;2026-12-25`}
                       className="rounded-[12px] border border-mint-outline bg-mint-card p-3 font-mono text-[12px] text-mint-ink"
                     />
                   </div>

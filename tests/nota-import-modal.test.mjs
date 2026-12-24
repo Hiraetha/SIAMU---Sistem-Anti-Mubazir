@@ -87,6 +87,21 @@ test("NotaImportModal CSV follows FR-CSV-01..04 (user input, blank template down
   );
   assert.match(
     src,
+    /sep=;/,
+    "CSV template should include Excel 'sep=;' directive so columns split cleanly in Excel on any locale"
+  );
+  assert.match(
+    src,
+    /namaBahan;qty;satuan;hargaTotal;tglKedaluwarsa/,
+    "CSV template header should use semicolon delimiter matching sep=;"
+  );
+  assert.match(
+    src,
+    /stripCsvExcelDirective/,
+    "CSV reader should strip Excel 'sep=;' directive before sending to backend"
+  );
+  assert.match(
+    src,
     /tidak dibuat otomatis/i,
     "Staging should clarify that unmatched ingredients are not auto-created in Master Bahan"
   );

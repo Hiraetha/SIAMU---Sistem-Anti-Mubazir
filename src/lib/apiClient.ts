@@ -354,6 +354,56 @@ export async function apiFetch<T>(
   return (await res.text()) as unknown as T;
 }
 
+/**
+ * Fetches binary assets (e.g. /api/v1/storage/menu/:date/:filename) with
+ * Authorization: Bearer <JWT> and automatic 401 refresh.
+ */
+export async function apiFetchBlob(
+  pathOrUrl: string,
+  retryOn401 = true
+): Promise<Blob> {
+  const isAbsolute = /^https?:\/\//i.test(pathOrUrl);
+  const url = isAbsolute ? pathOrUrl : buildUrl(pathOrUrl);
+
+  const headers = new Headers();
+  const token = getAccessToken();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(url, { method: "GET", headers });
+  } catch (networkErr) {
+    throw new ApiError(
+      0,
+      "NETWORK_ERROR",
+      `Gagal memuat file media dari server (${API_BASE}).`,
+      networkErr
+    );
+  }
+
+  if (res.status === 401 && retryOn401) {
+    refreshPromise ??= refreshAccessToken().finally(() => {
+      refreshPromise = null;
+    });
+    const nextToken = await refreshPromise;
+    if (nextToken) {
+      return apiFetchBlob(pathOrUrl, false);
+    }
+  }
+
+  if (!res.ok) {
+    throw new ApiError(
+      res.status,
+      `HTTP_${res.status}`,
+      `Gagal memuat gambar menu (status ${res.status}).`
+    );
+  }
+
+  return res.blob();
+}
+
 export interface SseEventFrame {
   id?: string;
   event: string;

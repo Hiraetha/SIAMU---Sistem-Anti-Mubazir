@@ -35,6 +35,8 @@ export type MutasiTipe = "pakai" | "buang" | "koreksi";
 export type ImporTipe = "manual" | "csv" | "foto_nota";
 export type KontenKanal = "wa" | "story";
 export type AgentMode = "llm" | "aturan";
+export type GayaFotoMenu = "warung_modern" | "studio_cerah" | "flat_lay";
+export type RisetWebFokus = "harga_pasar" | "pesaing" | "resep_tren" | "umum";
 
 export interface CursorPage<T> {
   items?: T[];
@@ -71,10 +73,76 @@ export interface MenuDto {
   jumlahPorsiResep?: number;
   hargaJual: number;
   targetMarginPct?: number;
+  deskripsi?: string | null;
+  estimasiMenit?: number | null;
+  langkahMasak?: string[] | string | null;
+  fotoUrl?: string | null;
+  fotoStatus?: "belum" | "diproses" | "selesai" | "gagal" | string | null;
   aktif?: boolean;
   version: number;
   resep?: ResepItemDto[];
   items?: ResepItemDto[];
+}
+
+export interface RisetSumberDto {
+  judul?: string;
+  title?: string;
+  url: string;
+  ringkasan?: string;
+  snippet?: string;
+}
+
+export interface RisetWebResponse {
+  riset?: {
+    ringkasan?: string;
+    sumber?: RisetSumberDto[];
+  };
+  ringkasan?: string;
+  sumber?: RisetSumberDto[];
+}
+
+export interface GeneratedResepBahanDto {
+  bahanId?: string | null;
+  namaBahan?: string;
+  bahanNama?: string;
+  qty: number;
+  satuanDasar?: BaseUnit;
+  satuan?: string;
+  susutPct?: number;
+}
+
+export interface GeneratedResepDraft {
+  namaMenu: string;
+  kategori?: string;
+  deskripsi?: string;
+  estimasiMenit?: number;
+  jumlahPorsiResep?: number;
+  bahanResep?: GeneratedResepBahanDto[];
+  langkahMasak?: string[] | string;
+  estimasiHppPerPorsiRp?: number;
+  saranHargaJualRp?: number;
+  fotoUrl?: string | null;
+}
+
+export interface GenerateResepResponse {
+  draft: GeneratedResepDraft;
+  risetReferensi?:
+    | RisetSumberDto[]
+    | { ringkasan?: string; sumber?: RisetSumberDto[] }
+    | null;
+}
+
+export interface GenerateLangkahMasakResponse {
+  menu?: MenuDto;
+  deskripsi?: string;
+  estimasiMenit?: number;
+  langkahMasak?: string[] | string;
+}
+
+export interface GenerateFotoMenuResponse {
+  fotoStatus?: "diproses" | "selesai" | "gagal" | string;
+  fotoUrl?: string | null;
+  menu?: MenuDto;
 }
 
 export interface SupplierHargaDto {
@@ -464,6 +532,10 @@ export const menuApi = {
     jumlahPorsiResep?: number;
     hargaJual: number;
     targetMarginPct?: number;
+    deskripsi?: string;
+    estimasiMenit?: number;
+    langkahMasak?: string[];
+    fotoUrl?: string;
   }) =>
     apiFetch<MenuDto>("/menu", {
       method: "POST",
@@ -498,6 +570,12 @@ export const menuApi = {
   updateResep: (id: string, items: ResepItemDto[]) =>
     apiFetch<unknown>(`/menu/${id}/resep`, {
       method: "PATCH",
+      body: JSON.stringify({ items }),
+    }),
+
+  putResep: (id: string, items: ResepItemDto[]) =>
+    apiFetch<unknown>(`/menu/${id}/resep`, {
+      method: "PUT",
       body: JSON.stringify({ items }),
     }),
 };
@@ -998,6 +1076,55 @@ export const agentApi = {
     apiFetch<Record<string, unknown>>(`/agent/approval/${id}/eksekusi`, {
       method: "POST",
       body: JSON.stringify({}),
+    }),
+
+  generateResep: (payload: {
+    tema?: string;
+    prioritasFefo?: boolean;
+    jumlahPorsiResep?: number;
+    targetMarginPct?: number;
+    gunakanRisetWeb?: boolean;
+  }) =>
+    apiFetch<GenerateResepResponse>("/agent/resep/generate", {
+      method: "POST",
+      idempotent: true,
+      body: JSON.stringify(payload),
+    }),
+
+  generateLangkahMasak: (menuId: string) =>
+    apiFetch<GenerateLangkahMasakResponse>(
+      `/agent/menu/${menuId}/langkah-masak/generate`,
+      {
+        method: "POST",
+        idempotent: true,
+        body: JSON.stringify({}),
+      }
+    ),
+
+  generateFotoMenu: (
+    menuId: string,
+    payload: {
+      gayaFoto: GayaFotoMenu;
+      catatanVisual?: string;
+    },
+    options?: { async?: boolean }
+  ) =>
+    apiFetch<GenerateFotoMenuResponse>(`/agent/menu/${menuId}/foto/generate`, {
+      method: "POST",
+      idempotent: true,
+      query: { async: options?.async ?? true },
+      body: JSON.stringify(payload),
+    }),
+
+  risetWeb: (payload: {
+    query: string;
+    fokus: RisetWebFokus;
+    url?: string;
+  }) =>
+    apiFetch<RisetWebResponse>("/agent/riset-web", {
+      method: "POST",
+      idempotent: true,
+      body: JSON.stringify(payload),
     }),
 };
 

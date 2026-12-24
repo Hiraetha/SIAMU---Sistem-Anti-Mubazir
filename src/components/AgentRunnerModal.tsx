@@ -1,23 +1,70 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
+  ArrowSquareOut,
   CheckCircle,
   CircleNotch,
+  CookingPot,
   Cpu,
+  FloppyDisk,
+  Globe,
   Play,
+  Sparkle,
   StopCircle,
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
 import { useAuth } from "../context/AuthContext";
 import { useWarung } from "../context/WarungContext";
-import { getFriendlyErrorMessage } from "../lib/apiClient";
-import { agentApi, type AgentMode, type AgentRunDto } from "../lib/siamuApi";
+import { ApiError, getFriendlyErrorMessage } from "../lib/apiClient";
+import {
+  agentApi,
+  menuApi,
+  type AgentMode,
+  type AgentRunDto,
+  type BaseUnit,
+  type GenerateResepResponse,
+  type ResepItemDto,
+  type RisetSumberDto,
+  type RisetWebFokus,
+  type RisetWebResponse,
+} from "../lib/siamuApi";
 import { getTodayJakartaIso } from "../lib/siamuAdapters";
+import { formatRupiah } from "../data/warungSeed";
 
 interface AgentRunnerModalProps {
   open: boolean;
   onClose: () => void;
+}
+
+type AgentModalTab = "rencana" | "resep" | "riset";
+
+function normalizeLangkahList(raw?: string[] | string | null): string[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.map((s) => String(s).trim()).filter(Boolean);
+  }
+  return raw
+    .split(/\r?\n/)
+    .map((s) => s.replace(/^\d+[.)]\s*/, "").trim())
+    .filter(Boolean);
+}
+
+function normalizeRisetSumber(
+  ref?: GenerateResepResponse["risetReferensi"] | RisetWebResponse | null
+): { ringkasan?: string; sumber: RisetSumberDto[] } {
+  if (!ref) return { sumber: [] };
+  if (Array.isArray(ref)) return { sumber: ref };
+  if ("riset" in ref && ref.riset) {
+    return {
+      ringkasan: ref.riset.ringkasan ?? ref.ringkasan,
+      sumber: ref.riset.sumber ?? ref.sumber ?? [],
+    };
+  }
+  return {
+    ringkasan: ref.ringkasan,
+    sumber: ref.sumber ?? [],
+  };
 }
 
 export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
@@ -26,9 +73,12 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
     ingredients,
     recipes,
     suppliers,
+    liveBahan,
     liveAgentRuns,
     syncFromBackend,
   } = useWarung();
+
+  const [activeTab, setActiveTab] = useState<AgentModalTab>("rencana");
 
   const [tanggal, setTanggal] = useState(() => getTodayJakartaIso());
   const [tujuan, setTujuan] = useState(
@@ -38,6 +88,24 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
   const [mode, setMode] = useState<AgentMode>("llm");
   const [fallbackOnLlmError, setFallbackOnLlmError] = useState(true);
   const [catatan, setCatatan] = useState("");
+
+  // Tab 2: Generator Resep Baru dari Stok / FEFO
+  const [resepTema, setResepTema] = useState("");
+  const [resepFefo, setResepFefo] = useState(true);
+  const [resepPorsi, setResepPorsi] = useState("10");
+  const [resepMargin, setResepMargin] = useState("40");
+  const [resepRisetWeb, setResepRisetWeb] = useState(false);
+  const [generatingResep, setGeneratingResep] = useState(false);
+  const [savingResep, setSavingResep] = useState(false);
+  const [generatedResep, setGeneratedResep] =
+    useState<GenerateResepResponse | null>(null);
+
+  // Tab 3: Riset Pasar / Tren Resep via Web Browsing
+  const [risetQuery, setRisetQuery] = useState("");
+  const [risetFokus, setRisetFokus] = useState<RisetWebFokus>("resep_tren");
+  const [risetUrl, setRisetUrl] = useState("");
+  const [runningRiset, setRunningRiset] = useState(false);
+  const [risetResult, setRisetResult] = useState<RisetWebResponse | null>(null);
 
   const [running, setRunning] = useState(false);
   const [demoRuns, setDemoRuns] = useState<AgentRunDto[]>([]);
@@ -181,6 +249,216 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
     }
   };
 
+  const handleGenerateResep = async (e: FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+    setStatusMsg("");
+
+    if (!isAuthenticated) {
+      setGeneratingResep(true);
+      window.setTimeout(() => {
+        const kritis = ingredients
+          .filter((i) => i.statusKedaluwarsa === "kritis")
+          .slice(0, 3);
+        const porsiNum = Number(resepPorsi) || 10;
+        const marginNum = Number(resepMargin) || 40;
+        const estHpp = 8500;
+        const saranHarga = Math.ceil((estHpp / (1 - marginNum / 100)) / 500) * 500;
+
+        setGeneratedResep({
+          draft: {
+            namaMenu: resepTema.trim()
+              ? `Tumis ${resepTema.trim()} Kemangi FEFO`
+              : "Ayam Suwir Kemangi Pedas Manis (Ide FEFO)",
+            kategori: "Lauk Utama",
+            deskripsi:
+              "Resep kreatif yang mengolah stok kritis prioritas FEFO agar habis terjual hari ini dengan margin sehat.",
+            estimasiMenit: 25,
+            jumlahPorsiResep: porsiNum,
+            estimasiHppPerPorsiRp: estHpp,
+            saranHargaJualRp: saranHarga,
+            bahanResep: kritis.map((k) => ({
+              namaBahan: k.nama,
+              qty: Math.max(100, Math.round(porsiNum * 45)),
+              satuanDasar: "gram" as BaseUnit,
+            })),
+            langkahMasak: [
+              "Siapkan dan cuci bersih seluruh bahan prioritas FEFO.",
+              "Tumis bumbu halus hingga harum dan matang merata.",
+              "Masukkan bahan utama, aduk cepat dengan api sedang 10 menit.",
+              "Tambahkan daun kemangi sesaat sebelum diangkat, koreksi rasa, dan sajikan hangat.",
+            ],
+          },
+          risetReferensi: resepRisetWeb
+            ? [
+                {
+                  judul: "Tren Menu Rumahan Hemat & Cepat Saji 2026",
+                  url: "https://siamu.local/demo-riset",
+                  ringkasan:
+                    "Menu lauk tumisan beraroma kemangi memiliki daya tarik tinggi di segmen makan siang Rp 15.000-18.000.",
+                },
+              ]
+            : null,
+        });
+        setStatusMsg(
+          "Simulasi draf resep AI siap ditinjau. Masuk sebagai Pemilik untuk menyimpan langsung ke Master Menu."
+        );
+        setGeneratingResep(false);
+      }, 300);
+      return;
+    }
+
+    setGeneratingResep(true);
+    try {
+      const res = await agentApi.generateResep({
+        tema: resepTema.trim() || undefined,
+        prioritasFefo: resepFefo,
+        jumlahPorsiResep: Number(resepPorsi) || 10,
+        targetMarginPct: Number(resepMargin) || 40,
+        gunakanRisetWeb: resepRisetWeb,
+      });
+      setGeneratedResep(res);
+      setStatusMsg(
+        "Ide resep baru berhasil dibuat. Tinjau draf di samping, lalu simpan ke Master Menu jika setuju."
+      );
+    } catch (err) {
+      setErrorMsg(getFriendlyErrorMessage(err));
+    } finally {
+      setGeneratingResep(false);
+    }
+  };
+
+  const handleSaveGeneratedMenu = async () => {
+    if (!generatedResep?.draft) return;
+    setErrorMsg("");
+    setStatusMsg("");
+
+    if (!isAuthenticated) {
+      setStatusMsg(
+        "Mode Demo: draf resep siap disimpan setelah Anda masuk sebagai Pemilik."
+      );
+      return;
+    }
+    if (!isOwner) {
+      setErrorMsg("Menyimpan menu baru ke Master Menu hanya tersedia untuk Pemilik.");
+      return;
+    }
+
+    const { draft } = generatedResep;
+    setSavingResep(true);
+    try {
+      const langkah = normalizeLangkahList(draft.langkahMasak);
+      const created = await menuApi.create({
+        nama: draft.namaMenu,
+        kategori: draft.kategori || "Lauk Utama",
+        jumlahPorsiResep: draft.jumlahPorsiResep || Number(resepPorsi) || 10,
+        hargaJual:
+          draft.saranHargaJualRp ||
+          Math.max(10000, Math.round((draft.estimasiHppPerPorsiRp || 8000) * 1.5)),
+        targetMarginPct: Number(resepMargin) || 40,
+        deskripsi: draft.deskripsi || undefined,
+        estimasiMenit: draft.estimasiMenit || undefined,
+        langkahMasak: langkah.length > 0 ? langkah : undefined,
+        fotoUrl: draft.fotoUrl || undefined,
+      });
+
+      const matchedItems: ResepItemDto[] = (draft.bahanResep ?? [])
+        .map<ResepItemDto | null>((item) => {
+          const directId = item.bahanId ?? "";
+          const byName = !directId
+            ? liveBahan.find(
+                (b) =>
+                  b.nama.toLowerCase() ===
+                  (item.namaBahan ?? item.bahanNama ?? "").toLowerCase()
+              )
+            : liveBahan.find((b) => b.id === directId);
+          const resolvedId = directId || byName?.id || "";
+          if (!resolvedId) return null;
+          const unit = (item.satuanDasar ??
+            byName?.satuanDasar ??
+            "gram") as BaseUnit;
+          const row: ResepItemDto = {
+            bahanId: resolvedId,
+            qty: Number(item.qty) || 1,
+            satuanDasar: unit,
+            ...(item.susutPct !== undefined ? { susutPct: item.susutPct } : {}),
+          };
+          return row;
+        })
+        .filter((x): x is ResepItemDto => x !== null);
+
+      if (created.id && matchedItems.length > 0) {
+        try {
+          await menuApi.putResep(created.id, matchedItems);
+        } catch (err) {
+          if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
+            await menuApi.updateResep(created.id, matchedItems);
+          } else {
+            throw err;
+          }
+        }
+      }
+
+      await syncFromBackend();
+      setStatusMsg(
+        `Menu "${draft.namaMenu}" berhasil disimpan ke Master Menu (${matchedItems.length} bahan resep tertaut).`
+      );
+    } catch (err) {
+      setErrorMsg(getFriendlyErrorMessage(err));
+    } finally {
+      setSavingResep(false);
+    }
+  };
+
+  const handleRunRisetWeb = async (e: FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+    setStatusMsg("");
+    if (!risetQuery.trim()) {
+      setErrorMsg("Masukkan topik atau pertanyaan riset terlebih dahulu.");
+      return;
+    }
+
+    if (!isAuthenticated) {
+      setRunningRiset(true);
+      window.setTimeout(() => {
+        setRisetResult({
+          riset: {
+            ringkasan:
+              `Simulasi Riset Web (${risetFokus}) untuk "${risetQuery.trim()}": ` +
+              "Harga rata-rata menu lauk rumahan di pasar lokal berada pada kisaran Rp 15.000 - Rp 22.000 per porsi. " +
+              "Menu berbahan ayam fillet, tempe, dan sayuran hijau segar paling stabil permintaannya.",
+            sumber: [
+              {
+                judul: "Referensi Harga Pasar Pangan Harian (Demo)",
+                url: "https://panelharga.badanpangan.go.id",
+                ringkasan: "Pantauan harga bahan pangan pokok nasional.",
+              },
+            ],
+          },
+        });
+        setStatusMsg("Simulasi riset web selesai (Mode Demo).");
+        setRunningRiset(false);
+      }, 300);
+      return;
+    }
+
+    setRunningRiset(true);
+    try {
+      const res = await agentApi.risetWeb({
+        query: risetQuery.trim(),
+        fokus: risetFokus,
+        url: risetUrl.trim() || undefined,
+      });
+      setRisetResult(res);
+      setStatusMsg("Riset web selesai. Lihat ringkasan dan tautan sumber di samping.");
+    } catch (err) {
+      setErrorMsg(getFriendlyErrorMessage(err));
+    } finally {
+      setRunningRiset(false);
+    }
+  };
+
   if (!open) return null;
 
   const displayedRuns = isAuthenticated ? liveAgentRuns : demoRuns;
@@ -252,19 +530,19 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
         {errorMsg && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[14px] border border-mint-ink bg-mint-subtle px-3.5 py-2.5 text-[13px] font-medium text-mint-ink"
+            className="flex items-start gap-2 rounded-[14px] border border-red-300 bg-red-50 px-3.5 py-2.5 text-[13px] font-medium text-red-700"
           >
             <WarningCircle
               size={18}
               weight="bold"
               aria-hidden="true"
-              className="mt-0.5 shrink-0"
+              className="mt-0.5 shrink-0 text-red-600"
             />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        {statusMsg && (
+        {!errorMsg && statusMsg && (
           <div
             role="status"
             className="flex items-start gap-2 rounded-[14px] border border-mint-ink bg-spring-mint/60 px-3.5 py-2.5 text-[13px] font-semibold text-mint-ink"
@@ -279,6 +557,42 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
           </div>
         )}
 
+        {/* Mode Switcher Tabs */}
+        <div
+          role="tablist"
+          aria-label="Fitur Agen AI"
+          className="grid grid-cols-3 gap-1 rounded-[18px] border border-mint-outline bg-mint-subtle p-1"
+        >
+          {(
+            [
+              { id: "rencana", label: "Rencana Harian", Icon: Cpu },
+              { id: "resep", label: "Ide Resep AI", Icon: CookingPot },
+              { id: "riset", label: "Riset Web", Icon: Globe },
+            ] as const
+          ).map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === id}
+              onClick={() => {
+                setActiveTab(id);
+                setErrorMsg("");
+                setStatusMsg("");
+              }}
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[14px] px-3 text-[13px] font-semibold transition-colors ${
+                activeTab === id
+                  ? "bg-mint-ink text-mint-on-dark"
+                  : "text-mint-muted hover:text-mint-ink"
+              }`}
+            >
+              <Icon size={15} weight="bold" aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+
+        {activeTab === "rencana" && (
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 md:grid-cols-12">
           {/* Left: Trigger form */}
           <form
@@ -512,6 +826,417 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
             )}
           </div>
         </div>
+        )}
+
+        {/* TAB 2: GENERATOR RESEP BARU DARI STOK / FEFO */}
+        {activeTab === "resep" && (
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 md:grid-cols-12">
+            <form
+              onSubmit={handleGenerateResep}
+              className="flex flex-col gap-3 md:col-span-5"
+            >
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="resep-tema"
+                  className="text-[12px] font-semibold text-mint-ink"
+                >
+                  Tema Masakan (Opsional)
+                </label>
+                <input
+                  id="resep-tema"
+                  type="text"
+                  value={resepTema}
+                  onChange={(e) => setResepTema(e.target.value)}
+                  placeholder="Misal: pedas rumahan, kuah segar, hemat"
+                  className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="resep-porsi"
+                    className="text-[12px] font-semibold text-mint-ink"
+                  >
+                    Jumlah Porsi Resep
+                  </label>
+                  <input
+                    id="resep-porsi"
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={resepPorsi}
+                    onChange={(e) => setResepPorsi(e.target.value)}
+                    className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="resep-margin"
+                    className="text-[12px] font-semibold text-mint-ink"
+                  >
+                    Target Margin (%)
+                  </label>
+                  <input
+                    id="resep-margin"
+                    type="number"
+                    min={5}
+                    max={80}
+                    value={resepMargin}
+                    onChange={(e) => setResepMargin(e.target.value)}
+                    className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                  />
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-[12px] font-medium text-mint-ink">
+                <input
+                  type="checkbox"
+                  checked={resepFefo}
+                  onChange={(e) => setResepFefo(e.target.checked)}
+                />
+                <span>Prioritaskan bahan stok hampir kedaluwarsa (FEFO)</span>
+              </label>
+
+              <label className="inline-flex items-center gap-2 text-[12px] font-medium text-mint-ink">
+                <input
+                  type="checkbox"
+                  checked={resepRisetWeb}
+                  onChange={(e) => setResepRisetWeb(e.target.checked)}
+                />
+                <span>Gunakan riset web untuk inspirasi tren resep</span>
+              </label>
+
+              <button
+                type="submit"
+                disabled={generatingResep}
+                className="mt-1 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-50"
+              >
+                {generatingResep ? (
+                  <CircleNotch
+                    size={17}
+                    weight="bold"
+                    aria-hidden="true"
+                    className="animate-spin"
+                  />
+                ) : (
+                  <Sparkle size={17} weight="bold" aria-hidden="true" />
+                )}
+                <span>
+                  {generatingResep
+                    ? "Meracik Ide Resep..."
+                    : "Buat Ide Resep dari Stok"}
+                </span>
+              </button>
+            </form>
+
+            <div className="flex flex-col gap-3 rounded-[20px] border border-mint-outline bg-mint-subtle p-4 md:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-[16px] font-bold text-mint-ink">
+                  Pratinjau Draf Resep AI
+                </h3>
+                {generatedResep?.draft && (
+                  <button
+                    type="button"
+                    disabled={savingResep || (isAuthenticated && !isOwner)}
+                    onClick={() => void handleSaveGeneratedMenu()}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink hover:bg-spring-mint-hover disabled:opacity-50"
+                  >
+                    {savingResep ? (
+                      <CircleNotch
+                        size={14}
+                        weight="bold"
+                        aria-hidden="true"
+                        className="animate-spin"
+                      />
+                    ) : (
+                      <FloppyDisk size={14} weight="bold" aria-hidden="true" />
+                    )}
+                    <span>Simpan ke Master Menu</span>
+                  </button>
+                )}
+              </div>
+
+              {!generatedResep?.draft ? (
+                <p className="text-[13px] text-mint-muted">
+                  Klik &ldquo;Buat Ide Resep dari Stok&rdquo; untuk menghasilkan
+                  resep baru berbasis bahan stok aktif, lengkap dengan estimasi
+                  HPP, saran harga jual, dan langkah memasak.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-3 rounded-[16px] border border-mint-ink bg-mint-card p-4 text-[13px]">
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="font-display text-[18px] font-bold text-mint-ink">
+                        {generatedResep.draft.namaMenu}
+                      </h4>
+                      {generatedResep.draft.estimasiMenit ? (
+                        <span className="rounded-full bg-mint-subtle px-2.5 py-0.5 text-[11px] font-semibold text-mint-ink">
+                          ~{generatedResep.draft.estimasiMenit} menit
+                        </span>
+                      ) : null}
+                    </div>
+                    {generatedResep.draft.deskripsi && (
+                      <p className="mt-1 text-[12px] leading-relaxed text-mint-muted">
+                        {generatedResep.draft.deskripsi}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-[12px] bg-mint-subtle p-2.5">
+                      <span className="block text-[11px] text-mint-muted">
+                        Estimasi HPP / Porsi
+                      </span>
+                      <strong className="font-display text-[16px] text-mint-ink tabular-nums">
+                        {formatRupiah(
+                          generatedResep.draft.estimasiHppPerPorsiRp ?? 0
+                        )}
+                      </strong>
+                    </div>
+                    <div className="rounded-[12px] border border-mint-ink bg-spring-mint/70 p-2.5">
+                      <span className="block text-[11px] font-medium text-mint-ink">
+                        Saran Harga Jual
+                      </span>
+                      <strong className="font-display text-[16px] text-mint-ink tabular-nums">
+                        {formatRupiah(
+                          generatedResep.draft.saranHargaJualRp ?? 0
+                        )}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {(generatedResep.draft.bahanResep?.length ?? 0) > 0 && (
+                    <div>
+                      <span className="text-[12px] font-bold text-mint-ink">
+                        Komposisi Bahan ({generatedResep.draft.bahanResep?.length})
+                      </span>
+                      <ul className="mt-1.5 flex flex-col gap-1 text-[12px]">
+                        {(generatedResep.draft.bahanResep ?? []).map((b, i) => (
+                          <li
+                            key={`${b.bahanId ?? b.namaBahan ?? "b"}-${i}`}
+                            className="flex items-center justify-between rounded-[10px] bg-mint-subtle px-2.5 py-1.5"
+                          >
+                            <span className="font-medium text-mint-ink">
+                              {b.namaBahan ?? b.bahanNama ?? b.bahanId}
+                            </span>
+                            <span className="font-semibold tabular-nums text-mint-ink">
+                              {b.qty} {b.satuan ?? b.satuanDasar ?? ""}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {normalizeLangkahList(generatedResep.draft.langkahMasak)
+                    .length > 0 && (
+                    <div>
+                      <span className="text-[12px] font-bold text-mint-ink">
+                        Langkah Memasak
+                      </span>
+                      <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-[12px] leading-relaxed text-mint-ink">
+                        {normalizeLangkahList(
+                          generatedResep.draft.langkahMasak
+                        ).map((step, idx) => (
+                          <li key={idx}>{step}</li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+
+                  {(() => {
+                    const ref = normalizeRisetSumber(
+                      generatedResep.risetReferensi
+                    );
+                    if (!ref.ringkasan && ref.sumber.length === 0) return null;
+                    return (
+                      <div className="border-t border-mint-outline pt-2.5 text-[12px]">
+                        <span className="font-bold text-mint-ink">
+                          Referensi Riset Web
+                        </span>
+                        {ref.ringkasan && (
+                          <p className="mt-1 text-mint-muted">{ref.ringkasan}</p>
+                        )}
+                        {ref.sumber.length > 0 && (
+                          <ul className="mt-1.5 flex flex-col gap-1">
+                            {ref.sumber.map((s, idx) => (
+                              <li key={`${s.url}-${idx}`}>
+                                <a
+                                  href={s.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-semibold text-mint-ink underline hover:text-mint-muted"
+                                >
+                                  <span>{s.judul ?? s.title ?? s.url}</span>
+                                  <ArrowSquareOut
+                                    size={12}
+                                    weight="bold"
+                                    aria-hidden="true"
+                                  />
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: RISET PASAR / TREN RESEP VIA WEB BROWSING */}
+        {activeTab === "riset" && (
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 md:grid-cols-12">
+            <form
+              onSubmit={handleRunRisetWeb}
+              className="flex flex-col gap-3 md:col-span-5"
+            >
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="riset-query"
+                  className="text-[12px] font-semibold text-mint-ink"
+                >
+                  Topik atau Pertanyaan Riset
+                </label>
+                <textarea
+                  id="riset-query"
+                  rows={3}
+                  required
+                  value={risetQuery}
+                  onChange={(e) => setRisetQuery(e.target.value)}
+                  placeholder="Contoh: Harga pasar ayam fillet terbaru di Jawa Barat dan tren menu rice bowl Rp 18.000"
+                  className="rounded-[12px] border border-mint-outline bg-mint-card p-3 text-[13px]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="riset-fokus"
+                  className="text-[12px] font-semibold text-mint-ink"
+                >
+                  Fokus Riset
+                </label>
+                <select
+                  id="riset-fokus"
+                  value={risetFokus}
+                  onChange={(e) =>
+                    setRisetFokus(e.target.value as RisetWebFokus)
+                  }
+                  className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                >
+                  <option value="harga_pasar">Harga Pasar Bahan</option>
+                  <option value="pesaing">Analisis Pesaing</option>
+                  <option value="resep_tren">Tren Resep &amp; Menu</option>
+                  <option value="umum">Riset Umum</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="riset-url"
+                  className="text-[12px] font-semibold text-mint-ink"
+                >
+                  URL Sumber Spesifik (Opsional)
+                </label>
+                <input
+                  id="riset-url"
+                  type="url"
+                  value={risetUrl}
+                  onChange={(e) => setRisetUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={runningRiset}
+                className="mt-1 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-50"
+              >
+                {runningRiset ? (
+                  <CircleNotch
+                    size={17}
+                    weight="bold"
+                    aria-hidden="true"
+                    className="animate-spin"
+                  />
+                ) : (
+                  <Globe size={17} weight="bold" aria-hidden="true" />
+                )}
+                <span>
+                  {runningRiset ? "Mencari di Web..." : "Jalankan Riset Web"}
+                </span>
+              </button>
+            </form>
+
+            <div className="flex flex-col gap-3 rounded-[20px] border border-mint-outline bg-mint-subtle p-4 md:col-span-7">
+              <h3 className="font-display text-[16px] font-bold text-mint-ink">
+                Hasil Ringkasan &amp; Sumber Web
+              </h3>
+
+              {!risetResult ? (
+                <p className="text-[13px] text-mint-muted">
+                  Masukkan pertanyaan riset di sebelah kiri untuk melihat
+                  ringkasan pasar, pesaing, atau tren resep beserta tautan
+                  sumbernya.
+                </p>
+              ) : (
+                (() => {
+                  const parsed = normalizeRisetSumber(risetResult);
+                  return (
+                    <div className="flex flex-col gap-3 rounded-[16px] border border-mint-ink bg-mint-card p-4 text-[13px]">
+                      {parsed.ringkasan && (
+                        <p className="whitespace-pre-line leading-relaxed text-mint-ink">
+                          {parsed.ringkasan}
+                        </p>
+                      )}
+                      {parsed.sumber.length > 0 && (
+                        <div className="flex flex-col gap-1.5 border-t border-mint-outline pt-2.5">
+                          <span className="text-[12px] font-bold text-mint-muted">
+                            Tautan Sumber ({parsed.sumber.length})
+                          </span>
+                          <ul className="flex flex-col gap-2">
+                            {parsed.sumber.map((item, idx) => (
+                              <li
+                                key={`${item.url}-${idx}`}
+                                className="rounded-[12px] bg-mint-subtle p-2.5 text-[12px]"
+                              >
+                                <a
+                                  href={item.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-bold text-mint-ink underline hover:text-mint-muted"
+                                >
+                                  <span>
+                                    {item.judul ?? item.title ?? item.url}
+                                  </span>
+                                  <ArrowSquareOut
+                                    size={13}
+                                    weight="bold"
+                                    aria-hidden="true"
+                                  />
+                                </a>
+                                {(item.ringkasan ?? item.snippet) && (
+                                  <p className="mt-1 text-mint-muted">
+                                    {item.ringkasan ?? item.snippet}
+                                  </p>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

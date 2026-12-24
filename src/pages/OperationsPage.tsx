@@ -51,6 +51,7 @@ import {
   calculateSupplierTotal,
   formatRupiah,
 } from "../data/warungSeed";
+import { MenuAiDetailPanel } from "../components/MenuAiDetailPanel";
 
 type OpsTab = "stok" | "menu-harian" | "restock" | "master" | "sistem";
 
@@ -2010,6 +2011,40 @@ export function OperationsPage() {
                     </button>
                   </div>
                 </div>
+
+                {/* Detail AI Menu: Buat Panduan Masak & Foto Menu AI */}
+                <MenuAiDetailPanel
+                  menu={
+                    !resepMenuId
+                      ? null
+                      : !isDemoMode && liveMenus.length > 0
+                        ? (liveMenus.find((m) => m.id === resepMenuId) ?? null)
+                        : (() => {
+                            const demo = recipes.find(
+                              (r) => r.id === resepMenuId
+                            );
+                            if (!demo) return null;
+                            return {
+                              id: demo.id,
+                              nama: demo.nama,
+                              kategori: demo.kategori,
+                              hargaJual: demo.hargaJualSaatIni,
+                              version: 1,
+                            };
+                          })()
+                  }
+                  isDemoMode={isDemoMode}
+                  canUseOwnerControls={canUseOwnerControls}
+                  onRefreshMenus={syncFromBackend}
+                  onNotifySuccess={(msg) => {
+                    setErrorMsg("");
+                    setSuccessMsg(msg);
+                  }}
+                  onNotifyError={(msg) => {
+                    setSuccessMsg("");
+                    setErrorMsg(msg);
+                  }}
+                />
 
                 {/* HPP Snapshots */}
                 {hppSnapshots.length > 0 && (

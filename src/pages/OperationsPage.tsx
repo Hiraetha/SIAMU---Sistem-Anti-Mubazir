@@ -154,19 +154,12 @@ export function OperationsPage() {
   const [hppSnapshots, setHppSnapshots] = useState<HppSnapshotDto[]>([]);
 
   // Tab 5: Pengaturan, Staf, Audit, Health
-  const [pengaturanJson, setPengaturanJson] = useState(() =>
-    JSON.stringify(
-      {
-        namaWarung: WARUNG_PROFILE.nama,
-        alamat: WARUNG_PROFILE.alamat,
-        jamBuka: WARUNG_PROFILE.jamBuka,
-        zonaWaktu: "Asia/Jakarta",
-        ambangKedaluwarsaHari: 3,
-      },
-      null,
-      2
-    )
-  );
+  const [cfgNamaWarung, setCfgNamaWarung] = useState(WARUNG_PROFILE.nama);
+  const [cfgAlamat, setCfgAlamat] = useState(WARUNG_PROFILE.alamat);
+  const [cfgJamBuka, setCfgJamBuka] = useState(WARUNG_PROFILE.jamBuka);
+  const [cfgZonaWaktu, setCfgZonaWaktu] = useState("Asia/Jakarta");
+  const [cfgAmbangHari, setCfgAmbangHari] = useState("3");
+  const [cfgExtra, setCfgExtra] = useState<Record<string, unknown>>({});
   const [staffNama, setStaffNama] = useState("");
   const [staffEmail, setStaffEmail] = useState("");
   const [staffPass, setStaffPass] = useState("");
@@ -214,7 +207,19 @@ export function OperationsPage() {
     if (activeTab === "sistem") {
       void pengaturanApi
         .getAll()
-        .then((cfg) => setPengaturanJson(JSON.stringify(cfg, null, 2)))
+        .then((cfg) => {
+          setCfgExtra(cfg);
+          if (typeof cfg.namaWarung === "string") setCfgNamaWarung(cfg.namaWarung);
+          if (typeof cfg.alamat === "string") setCfgAlamat(cfg.alamat);
+          if (typeof cfg.jamBuka === "string") setCfgJamBuka(cfg.jamBuka);
+          if (typeof cfg.zonaWaktu === "string") setCfgZonaWaktu(cfg.zonaWaktu);
+          if (
+            typeof cfg.ambangKedaluwarsaHari === "number" ||
+            typeof cfg.ambangKedaluwarsaHari === "string"
+          ) {
+            setCfgAmbangHari(String(cfg.ambangKedaluwarsaHari));
+          }
+        })
         .catch(() => {});
       if (isOwner) {
         void auditApi
@@ -742,21 +747,34 @@ export function OperationsPage() {
   const handleSavePengaturan = (e: FormEvent) => {
     e.preventDefault();
     clearFeedback();
+    if (!cfgNamaWarung.trim()) {
+      setErrorMsg("Nama warung wajib diisi.");
+      return;
+    }
+    const ambangNum = Number(cfgAmbangHari);
+    if (!Number.isFinite(ambangNum) || ambangNum < 1) {
+      setErrorMsg("Ambang bahan kritis minimal 1 hari.");
+      return;
+    }
+
+    const payload: Record<string, unknown> = {
+      ...cfgExtra,
+      namaWarung: cfgNamaWarung.trim(),
+      alamat: cfgAlamat.trim(),
+      jamBuka: cfgJamBuka.trim(),
+      zonaWaktu: cfgZonaWaktu,
+      ambangKedaluwarsaHari: Math.round(ambangNum),
+    };
+
     if (isDemoMode) {
-      try {
-        JSON.parse(pengaturanJson);
-        setSuccessMsg(
-          "Format JSON pengaturan valid (Mode Demo). Masuk sebagai Pemilik untuk PATCH /api/v1/pengaturan."
-        );
-      } catch {
-        setErrorMsg("Format JSON pengaturan tidak valid.");
-      }
+      setSuccessMsg(
+        `Pengaturan "${cfgNamaWarung.trim()}" tersimpan di Mode Demo.`
+      );
       return;
     }
     void runAction(async () => {
-      const parsed = JSON.parse(pengaturanJson) as Record<string, unknown>;
-      const updated = await pengaturanApi.update(parsed);
-      setPengaturanJson(JSON.stringify(updated, null, 2));
+      const updated = await pengaturanApi.update(payload);
+      setCfgExtra(updated);
     }, "Pengaturan warung berhasil diperbarui.");
   };
 
@@ -764,9 +782,7 @@ export function OperationsPage() {
     e.preventDefault();
     clearFeedback();
     if (isDemoMode) {
-      setErrorMsg(
-        "Pembuatan akun staf (POST /api/v1/auth/users) memerlukan login akun Pemilik."
-      );
+      setErrorMsg("Pembuatan akun staf memerlukan login akun Pemilik.");
       return;
     }
     void runAction(async () => {
@@ -2200,25 +2216,108 @@ export function OperationsPage() {
 
                 <form
                   onSubmit={handleSavePengaturan}
-                  className="flex flex-col gap-2.5"
+                  className="flex flex-col gap-3"
                 >
-                  <label
-                    htmlFor="pengaturan-json"
-                    className="text-[12px] font-semibold"
-                  >
-                    Konfigurasi JSON (GET/PATCH /api/v1/pengaturan)
-                  </label>
-                  <textarea
-                    id="pengaturan-json"
-                    rows={8}
-                    value={pengaturanJson}
-                    onChange={(e) => setPengaturanJson(e.target.value)}
-                    className="rounded-[12px] border border-mint-outline bg-mint-subtle p-3 font-mono text-[12px]"
-                  />
+                  <p className="text-[12px] text-mint-muted">
+                    Informasi dasar warung yang tampil di menu publik dan
+                    pengingat bahan kritis.
+                  </p>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="cfg-nama-warung"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Nama Warung
+                    </label>
+                    <input
+                      id="cfg-nama-warung"
+                      type="text"
+                      required
+                      value={cfgNamaWarung}
+                      onChange={(e) => setCfgNamaWarung(e.target.value)}
+                      placeholder="Contoh: Warung Makan Ibu Sari"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="cfg-alamat-warung"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Alamat Warung
+                    </label>
+                    <input
+                      id="cfg-alamat-warung"
+                      type="text"
+                      value={cfgAlamat}
+                      onChange={(e) => setCfgAlamat(e.target.value)}
+                      placeholder="Contoh: Jl. Babakan Raya No. 18, Bogor"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="cfg-jam-buka"
+                        className="text-[12px] font-semibold text-mint-ink"
+                      >
+                        Jam Buka
+                      </label>
+                      <input
+                        id="cfg-jam-buka"
+                        type="text"
+                        value={cfgJamBuka}
+                        onChange={(e) => setCfgJamBuka(e.target.value)}
+                        placeholder="07.00 - 20.00 WIB"
+                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="cfg-ambang-hari"
+                        className="text-[12px] font-semibold text-mint-ink"
+                      >
+                        Ambang Bahan Kritis (Hari)
+                      </label>
+                      <input
+                        id="cfg-ambang-hari"
+                        type="number"
+                        min={1}
+                        max={14}
+                        value={cfgAmbangHari}
+                        onChange={(e) => setCfgAmbangHari(e.target.value)}
+                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] tabular-nums text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="cfg-zona-waktu"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Zona Waktu
+                    </label>
+                    <select
+                      id="cfg-zona-waktu"
+                      value={cfgZonaWaktu}
+                      onChange={(e) => setCfgZonaWaktu(e.target.value)}
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                    >
+                      <option value="Asia/Jakarta">WIB (Asia/Jakarta)</option>
+                      <option value="Asia/Makassar">WITA (Asia/Makassar)</option>
+                      <option value="Asia/Jayapura">WIT (Asia/Jayapura)</option>
+                    </select>
+                  </div>
+
                   <button
                     type="submit"
                     disabled={busy || !canUseOwnerControls}
-                    className="min-h-[42px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
+                    className="mt-1 min-h-[42px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark transition-colors hover:bg-mint-ink-hover disabled:opacity-50"
                   >
                     {canUseOwnerControls
                       ? "Simpan Pengaturan"
@@ -2347,11 +2446,11 @@ export function OperationsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="font-display text-[19px] font-bold text-mint-ink">
-                      Audit Trail &amp; Verifikasi Integritas
+                      Riwayat Aktivitas &amp; Keamanan
                     </h2>
                     <p className="text-[12px] text-mint-muted">
-                      Khusus Pemilik: GET /api/v1/audit dan GET
-                      /api/v1/audit/verify.
+                      Catatan aktivitas otomatis untuk memantau perubahan stok,
+                      harga, dan persetujuan pemilik.
                     </p>
                   </div>
                   <button

@@ -3,10 +3,10 @@ import { Link } from "react-router-dom";
 import {
   ArrowCounterClockwise,
   ArrowLeft,
-  ArrowRight,
   ArrowsClockwise,
   CaretDown,
   ClipboardText,
+  ForkKnife,
   List,
   SignIn,
   SignOut,
@@ -159,7 +159,7 @@ export function DashboardMenuDropdown({
               className="flex min-h-[44px] items-center gap-2.5 rounded-[14px] px-2.5 py-2 text-left transition-colors hover:bg-mint-subtle"
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mint-subtle text-mint-ink">
-                <ArrowRight size={15} weight="bold" aria-hidden="true" />
+                <ForkKnife size={16} weight="bold" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[13px] font-semibold text-mint-ink">
@@ -226,7 +226,7 @@ export function DashboardMenuDropdown({
                     closeMenu();
                     onLogout();
                   }}
-                  className="flex min-h-[42px] w-full items-center gap-2.5 rounded-[14px] px-2.5 py-2 text-left text-[13px] font-semibold text-mint-muted transition-colors hover:bg-mint-subtle hover:text-mint-ink"
+                  className="flex min-h-[42px] w-full items-center gap-2.5 rounded-[14px] px-2.5 py-2 text-left text-[13px] font-semibold text-mint-muted transition-colors hover:bg-red-50 hover:text-red-600"
                 >
                   <SignOut size={16} weight="bold" aria-hidden="true" />
                   <span>Keluar dari Akun</span>
@@ -241,7 +241,7 @@ export function DashboardMenuDropdown({
                     onResetDemo();
                     closeMenu();
                   }}
-                  className="flex min-h-[42px] w-full items-center gap-2.5 rounded-[14px] px-2.5 py-2 text-left text-[13px] font-semibold text-mint-muted transition-colors hover:bg-mint-subtle hover:text-mint-ink"
+                  className="flex min-h-[42px] w-full items-center gap-2.5 rounded-[14px] px-2.5 py-2 text-left text-[13px] font-semibold text-mint-muted transition-colors hover:bg-red-50 hover:text-red-600"
                 >
                   <ArrowCounterClockwise
                     size={16}

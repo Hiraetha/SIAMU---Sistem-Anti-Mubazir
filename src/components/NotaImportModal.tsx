@@ -1,13 +1,15 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   Camera,
   CheckCircle,
   CircleNotch,
+  DownloadSimple,
   FileCsv,
   FileText,
   Receipt,
   Trash,
+  UploadSimple,
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
@@ -31,6 +33,36 @@ interface NotaImportModalProps {
 
 type ImportTab = "foto" | "teks" | "csv" | "manual";
 
+const MAX_FOTO_BYTES = 10 * 1024 * 1024;
+const ALLOWED_FOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function escapeCsvCell(value: string): string {
+  if (/[",\n\r]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+function downloadCsvFile(content: string, filename: string): void {
+  const blob = new Blob(["\uFEFF" + content], {
+    type: "text/csv;charset=utf-8;",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 export function NotaImportModal({
   open,
   onClose,
@@ -41,6 +73,10 @@ export function NotaImportModal({
 
   const [tab, setTab] = useState<ImportTab>("foto");
   const [file, setFile] = useState<File | null>(null);
+  const [fotoPreviewUrl, setFotoPreviewUrl] = useState<string | null>(null);
+  const [isDraggingFoto, setIsDraggingFoto] = useState(false);
+  const [csvFileName, setCsvFileName] = useState("");
+  const [isDraggingCsv, setIsDraggingCsv] = useState(false);
   const [nomorNota, setNomorNota] = useState("");
   const [tglNota, setTglNota] = useState(() => getTodayJakartaIso());
   const [supplierId, setSupplierId] = useState("");
@@ -79,12 +115,107 @@ export function NotaImportModal({
 
   useEffect(() => {
     if (!open) return;
+    setErrorMsg("");
+    setStatusMsg("");
+    setDuplicatePrompt(false);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+
+  useEffect(() => {
+    if (!file) {
+      setFotoPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setFotoPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  const handleSelectFoto = (selected: File | null) => {
+    setErrorMsg("");
+    setStatusMsg("");
+    if (!selected) {
+      setFile(null);
+      return;
+    }
+    if (!ALLOWED_FOTO_TYPES.has(selected.type)) {
+      setErrorMsg("Format file harus JPG, PNG, atau WebP.");
+      return;
+    }
+    if (selected.size > MAX_FOTO_BYTES) {
+      setErrorMsg("Ukuran foto nota maksimal 10 MB.");
+      return;
+    }
+    setFile(selected);
+  };
+
+  const handleFotoDrop = (e: DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    setIsDraggingFoto(false);
+    const dropped = e.dataTransfer.files?.[0] ?? null;
+    handleSelectFoto(dropped);
+  };
+
+  const handleSelectCsvFile = async (selected: File | null) => {
+    setErrorMsg("");
+    setStatusMsg("");
+    if (!selected) return;
+    if (!selected.name.toLowerCase().endsWith(".csv") && selected.type !== "text/csv") {
+      setErrorMsg("Pilih file dengan format .csv.");
+      return;
+    }
+    try {
+      const content = await selected.text();
+      setCsvText(content.trim());
+      setCsvFileName(selected.name);
+      setStatusMsg(`File "${selected.name}" berhasil dimuat. Periksa isi atau lanjutkan proses.`);
+    } catch {
+      setErrorMsg("Gagal membaca isi file CSV.");
+    }
+  };
+
+  const handleCsvDrop = (e: DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    setIsDraggingCsv(false);
+    const dropped = e.dataTransfer.files?.[0] ?? null;
+    void handleSelectCsvFile(dropped);
+  };
+
+  const handleDownloadCurrentCsv = () => {
+    const content = csvText.trim();
+    if (!content) {
+      setErrorMsg("Isi data CSV terlebih dahulu sebelum mengunduh.");
+      return;
+    }
+    setErrorMsg("");
+    const filename = `impor-stok-siamu-${tglNota || getTodayJakartaIso()}.csv`;
+    downloadCsvFile(content, filename);
+    setStatusMsg(`File "${filename}" berhasil diunduh.`);
+  };
+
+  const handleDownloadStagedCsv = () => {
+    const rows = staged?.rows ?? staged?.baris ?? [];
+    if (rows.length === 0) return;
+    const header = "namaBahan,qty,satuan,hargaTotal,tglKedaluwarsa";
+    const lines = rows.map((row) => {
+      const edit = rowEdits[row.rowId];
+      return [
+        escapeCsvCell(row.namaBahan ?? ""),
+        escapeCsvCell(edit?.qty ?? String(row.qty ?? 1)),
+        escapeCsvCell(edit?.satuan ?? row.satuan ?? "gram"),
+        escapeCsvCell(edit?.hargaTotal ?? String(row.hargaTotal ?? 0)),
+        escapeCsvCell(edit?.tglKedaluwarsa ?? row.tglKedaluwarsa?.slice(0, 10) ?? ""),
+      ].join(",");
+    });
+    const filename = `hasil-staging-stok-${tglNota || getTodayJakartaIso()}.csv`;
+    downloadCsvFile([header, ...lines].join("\n"), filename);
+    setErrorMsg("");
+    setStatusMsg(`Output CSV "${filename}" berhasil diunduh.`);
+  };
 
   const hydrateStaged = (dto: ImporStokDto) => {
     setStaged(dto);
@@ -203,6 +334,7 @@ export function NotaImportModal({
 
     setBusy(true);
     setErrorMsg("");
+    setStatusMsg("");
     try {
       await imporStokApi.updateRow(staged.id, row.rowId, {
         bahanId: draft.bahanId || undefined,
@@ -216,6 +348,7 @@ export function NotaImportModal({
       hydrateStaged(refreshed);
       setStatusMsg(`Baris "${row.namaBahan}" berhasil diperbarui.`);
     } catch (err) {
+      setStatusMsg("");
       setErrorMsg(getFriendlyErrorMessage(err));
     } finally {
       setBusy(false);
@@ -226,6 +359,7 @@ export function NotaImportModal({
     if (!staged) return;
     setBusy(true);
     setErrorMsg("");
+    setStatusMsg("");
     try {
       await imporStokApi.konfirmasi(staged.id, { overrideDuplicate });
       setStatusMsg(
@@ -235,6 +369,7 @@ export function NotaImportModal({
       setDuplicatePrompt(false);
       await syncFromBackend();
     } catch (err) {
+      setStatusMsg("");
       if (err instanceof ApiError && err.code === "DUPLICATE_SUSPECTED") {
         setDuplicatePrompt(true);
         setErrorMsg(getFriendlyErrorMessage(err));
@@ -250,12 +385,14 @@ export function NotaImportModal({
     if (!staged) return;
     setBusy(true);
     setErrorMsg("");
+    setStatusMsg("");
     try {
       await imporStokApi.tolak(staged.id);
       setStatusMsg("Draf impor stok ditolak dan dibatalkan.");
       setStaged(null);
       setDuplicatePrompt(false);
     } catch (err) {
+      setStatusMsg("");
       setErrorMsg(getFriendlyErrorMessage(err));
     } finally {
       setBusy(false);
@@ -334,19 +471,19 @@ export function NotaImportModal({
         {errorMsg && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[14px] border border-mint-ink bg-mint-subtle px-3.5 py-2.5 text-[13px] font-medium text-mint-ink"
+            className="flex items-start gap-2 rounded-[14px] border border-red-300 bg-red-50 px-3.5 py-2.5 text-[13px] font-medium text-red-700"
           >
             <WarningCircle
               size={18}
               weight="bold"
               aria-hidden="true"
-              className="mt-0.5 shrink-0"
+              className="mt-0.5 shrink-0 text-red-600"
             />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        {statusMsg && (
+        {!errorMsg && statusMsg && (
           <div
             role="status"
             className="flex items-start gap-2 rounded-[14px] border border-mint-ink bg-spring-mint/60 px-3.5 py-2.5 text-[13px] font-semibold text-mint-ink"
@@ -384,7 +521,11 @@ export function NotaImportModal({
                     type="button"
                     role="tab"
                     aria-selected={tab === id}
-                    onClick={() => setTab(id)}
+                    onClick={() => {
+                      setTab(id);
+                      setErrorMsg("");
+                      setStatusMsg("");
+                    }}
                     className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[14px] px-3 text-[13px] font-semibold transition-colors ${
                       tab === id
                         ? "bg-mint-ink text-mint-on-dark"
@@ -455,34 +596,110 @@ export function NotaImportModal({
 
               {tab === "foto" && (
                 <div className="flex flex-col gap-3 rounded-[18px] border border-mint-outline bg-mint-subtle p-4">
-                  <div className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[13px] font-semibold text-mint-ink">
+                      Unggah Foto Nota Belanja
+                    </span>
                     <label
                       htmlFor="nota-file"
-                      className="text-[13px] font-semibold text-mint-ink"
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDraggingFoto(true);
+                      }}
+                      onDragLeave={() => setIsDraggingFoto(false)}
+                      onDrop={handleFotoDrop}
+                      className={`group flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-[16px] border-2 border-dashed p-5 text-center transition-colors ${
+                        isDraggingFoto
+                          ? "border-mint-ink bg-mint-canvas"
+                          : file
+                            ? "border-mint-ink bg-mint-card"
+                            : "border-mint-outline bg-mint-card hover:border-mint-ink hover:bg-mint-canvas/50"
+                      }`}
                     >
-                      Unggah Foto Nota (JPG / PNG / WebP, maks 10 MB)
+                      <input
+                        id="nota-file"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) =>
+                          handleSelectFoto(e.target.files?.[0] ?? null)
+                        }
+                        className="sr-only"
+                      />
+
+                      {file ? (
+                        <div className="flex w-full flex-wrap items-center justify-between gap-3 text-left">
+                          <div className="flex items-center gap-3">
+                            {fotoPreviewUrl ? (
+                              <img
+                                src={fotoPreviewUrl}
+                                alt="Pratinjau foto nota"
+                                className="h-14 w-14 rounded-[12px] border border-mint-outline object-cover"
+                              />
+                            ) : (
+                              <span className="flex h-14 w-14 items-center justify-center rounded-[12px] bg-spring-mint text-mint-ink">
+                                <Camera size={24} weight="bold" aria-hidden="true" />
+                              </span>
+                            )}
+                            <div className="flex flex-col">
+                              <span className="max-w-[260px] truncate text-[13px] font-bold text-mint-ink sm:max-w-[360px]">
+                                {file.name}
+                              </span>
+                              <span className="text-[12px] text-mint-muted">
+                                {formatFileSize(file.size)} · Siap diproses
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex min-h-[36px] items-center rounded-full border border-mint-ink bg-mint-subtle px-3.5 text-[12px] font-semibold text-mint-ink">
+                              Ganti Foto
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setFile(null);
+                              }}
+                              className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-red-200 bg-red-50 px-3 text-[12px] font-semibold text-red-600 hover:bg-red-100"
+                            >
+                              <Trash size={14} weight="bold" aria-hidden="true" />
+                              <span>Hapus</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="flex h-11 w-11 items-center justify-center rounded-full border border-mint-ink bg-spring-mint text-mint-ink transition-transform group-hover:scale-105">
+                            <UploadSimple size={22} weight="bold" aria-hidden="true" />
+                          </span>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-[14px] font-bold text-mint-ink">
+                              Klik di sini atau tarik foto nota ke kotak ini
+                            </span>
+                            <span className="text-[12px] text-mint-muted">
+                              Format JPG, PNG, atau WebP · Maksimal 10 MB
+                            </span>
+                          </div>
+                          <span className="inline-flex min-h-[36px] items-center rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark">
+                            Pilih Foto Nota
+                          </span>
+                        </>
+                      )}
                     </label>
-                    <input
-                      id="nota-file"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                      className="min-h-[44px] rounded-[12px] border border-mint-outline bg-mint-card p-2 text-[13px] text-mint-ink"
-                    />
                   </div>
                   <div className="flex flex-col gap-1">
                     <label
                       htmlFor="nota-fallback-text"
                       className="text-[12px] font-semibold text-mint-ink"
                     >
-                      Teks Fallback Opsional (jika ekstraksi vision tanpa API key)
+                      Catatan Tambahan Nota (Opsional)
                     </label>
                     <textarea
                       id="nota-fallback-text"
                       rows={2}
                       value={rawText}
                       onChange={(e) => setRawText(e.target.value)}
-                      placeholder="Contoh: Dada ayam 2 kg Rp 92000, Bayam 5 ikat Rp 20000"
+                      placeholder="Jika tulisan di foto kurang jelas, tulis ringkasan belanja di sini (mis: Dada ayam 2 kg Rp 92000, Bayam 5 ikat Rp 20000)"
                       className="rounded-[12px] border border-mint-outline bg-mint-card p-2.5 text-[13px] text-mint-ink"
                     />
                   </div>
@@ -495,7 +712,7 @@ export function NotaImportModal({
                     htmlFor="nota-raw-text"
                     className="text-[13px] font-semibold text-mint-ink"
                   >
-                    Teks Mentah Nota Belanja (POST /agent/nota/ekstrak)
+                    Teks Mentah Nota Belanja
                   </label>
                   <textarea
                     id="nota-raw-text"
@@ -509,20 +726,84 @@ export function NotaImportModal({
               )}
 
               {tab === "csv" && (
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-3 rounded-[18px] border border-mint-outline bg-mint-subtle p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-col">
+                      <span className="text-[13px] font-semibold text-mint-ink">
+                        Impor &amp; Unduh File CSV Stok
+                      </span>
+                      <span className="text-[12px] text-mint-muted">
+                        Unggah file .csv dari komputer atau unduh template/output CSV siap pakai.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleDownloadCurrentCsv}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink hover:bg-spring-mint-hover"
+                    >
+                      <DownloadSimple size={15} weight="bold" aria-hidden="true" />
+                      <span>Unduh File CSV</span>
+                    </button>
+                  </div>
+
                   <label
-                    htmlFor="nota-csv"
-                    className="text-[13px] font-semibold text-mint-ink"
+                    htmlFor="nota-csv-file"
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDraggingCsv(true);
+                    }}
+                    onDragLeave={() => setIsDraggingCsv(false)}
+                    onDrop={handleCsvDrop}
+                    className={`flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-[14px] border-2 border-dashed px-4 py-3 transition-colors ${
+                      isDraggingCsv
+                        ? "border-mint-ink bg-mint-canvas"
+                        : "border-mint-outline bg-mint-card hover:border-mint-ink"
+                    }`}
                   >
-                    Data CSV Stok (POST /impor-stok)
+                    <input
+                      id="nota-csv-file"
+                      type="file"
+                      accept=".csv,text/csv"
+                      onChange={(e) =>
+                        void handleSelectCsvFile(e.target.files?.[0] ?? null)
+                      }
+                      className="sr-only"
+                    />
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-mint-subtle text-mint-ink">
+                        <FileCsv size={18} weight="bold" aria-hidden="true" />
+                      </span>
+                      <div className="flex flex-col">
+                        <span className="text-[13px] font-semibold text-mint-ink">
+                          {csvFileName
+                            ? `File dimuat: ${csvFileName}`
+                            : "Klik atau tarik file .csv ke sini"}
+                        </span>
+                        <span className="text-[11px] text-mint-muted">
+                          Kolom: namaBahan, qty, satuan, hargaTotal, tglKedaluwarsa
+                        </span>
+                      </div>
+                    </div>
+                    <span className="inline-flex min-h-[34px] items-center rounded-full border border-mint-outline bg-mint-subtle px-3 text-[12px] font-semibold text-mint-ink">
+                      Pilih File CSV
+                    </span>
                   </label>
-                  <textarea
-                    id="nota-csv"
-                    rows={4}
-                    value={csvText}
-                    onChange={(e) => setCsvText(e.target.value)}
-                    className="rounded-[12px] border border-mint-outline bg-mint-card p-3 font-mono text-[12px] text-mint-ink"
-                  />
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="nota-csv"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Pratinjau &amp; Edit Data CSV
+                    </label>
+                    <textarea
+                      id="nota-csv"
+                      rows={4}
+                      value={csvText}
+                      onChange={(e) => setCsvText(e.target.value)}
+                      className="rounded-[12px] border border-mint-outline bg-mint-card p-3 font-mono text-[12px] text-mint-ink"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -559,7 +840,10 @@ export function NotaImportModal({
                         const match = liveBahan.find(
                           (b) => b.id === e.target.value
                         );
-                        if (match && !manualNama) setManualNama(match.nama);
+                        if (match) {
+                          if (!manualNama) setManualNama(match.nama);
+                          setManualSatuan(match.satuanDasar);
+                        }
                       }}
                       className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
                     >
@@ -668,9 +952,21 @@ export function NotaImportModal({
                     </span>
                   ) : null}
                 </div>
-                <span className="rounded-full bg-spring-mint px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
-                  {stagedRows.length} baris staging
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-spring-mint px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
+                    {stagedRows.length} baris staging
+                  </span>
+                  {stagedRows.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleDownloadStagedCsv}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-mint-ink bg-mint-card px-3 text-[12px] font-semibold text-mint-ink hover:bg-spring-mint"
+                    >
+                      <DownloadSimple size={14} weight="bold" aria-hidden="true" />
+                      <span>Unduh Output CSV</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               {duplicatePrompt && (
@@ -763,7 +1059,7 @@ export function NotaImportModal({
                             <option value="">Master bahan</option>
                             {liveBahan.map((b) => (
                               <option key={b.id} value={b.id}>
-                                {b.nama}
+                                {b.nama} ({b.satuanDasar})
                               </option>
                             ))}
                           </select>
@@ -853,7 +1149,12 @@ export function NotaImportModal({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setStaged(null)}
+                    onClick={() => {
+                      setStaged(null);
+                      setErrorMsg("");
+                      setStatusMsg("");
+                      setDuplicatePrompt(false);
+                    }}
                     className="min-h-[44px] rounded-[28px] border border-mint-outline bg-mint-card px-4 text-[13px] font-semibold text-mint-ink"
                   >
                     Upload Ulang

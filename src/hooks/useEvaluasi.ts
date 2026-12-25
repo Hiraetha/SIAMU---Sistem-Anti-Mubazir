@@ -138,6 +138,10 @@ export function useEvaluasi() {
   const [lastPingAt, setLastPingAt] = useState<string | null>(null);
   const [liveLogs, setLiveLogs] = useState<SimulasiLogEntry[]>([]);
   const [streamError, setStreamError] = useState<string>("");
+  const [selectedEvaluasiId, setSelectedEvaluasiId] = useState<string | null>(
+    null
+  );
+  const [startingRunUntil, setStartingRunUntil] = useState<number>(0);
 
   const lastEventIdRef = useRef<string | undefined>(undefined);
 
@@ -146,6 +150,7 @@ export function useEvaluasi() {
     queryKey: evaluasiQueryKeys.aktif(),
     queryFn: evaluasiApi.getAktif,
     enabled: isAuthenticated && !simState,
+    refetchInterval: () => (startingRunUntil > Date.now() ? 2500 : false),
   });
 
   // 1b. Daftar riwayat evaluasi (GET /api/v1/evaluasi)
@@ -180,10 +185,6 @@ export function useEvaluasi() {
     return [];
   }, [kandidatAgentQuery.data]);
 
-  const [selectedEvaluasiId, setSelectedEvaluasiId] = useState<string | null>(
-    null
-  );
-
   // Simpan ID evaluasi aktif agar saat status berubah menjadi SELESAI (dan /aktif jadi null),
   // hasil evaluasi tetap tampil melalui GET /api/v1/evaluasi/:id
   useEffect(() => {
@@ -192,7 +193,10 @@ export function useEvaluasi() {
       setTrackedEvaluasiId(activeId);
       saveStoredEvaluasiId(activeId);
     }
-  }, [aktifQuery.data?.evaluasi?.id]);
+    if (aktifQuery.data?.sesiAktif) {
+      setStartingRunUntil(0);
+    }
+  }, [aktifQuery.data?.evaluasi?.id, aktifQuery.data?.sesiAktif]);
 
   const liveEvaluasiId =
     selectedEvaluasiId ??
@@ -201,14 +205,19 @@ export function useEvaluasi() {
     riwayatEvaluasi[0]?.id ??
     null;
 
+  const isAwaitingNewRun = startingRunUntil > Date.now();
+
   const detailQuery = useQuery({
     queryKey: evaluasiQueryKeys.detail(liveEvaluasiId ?? ""),
     queryFn: () => evaluasiApi.getDetail(liveEvaluasiId!),
     enabled: isAuthenticated && !simState && Boolean(liveEvaluasiId),
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      if (status === "BERJALAN" && streamStatus !== "connected") {
-        return 4000;
+      if (
+        isAwaitingNewRun ||
+        (status === "BERJALAN" && streamStatus !== "connected")
+      ) {
+        return 2500;
       }
       return false;
     },
@@ -396,6 +405,7 @@ export function useEvaluasi() {
       }
 
       setSimState(null);
+      setSelectedEvaluasiId(null);
       lastEventIdRef.current = undefined;
       setLiveLogs([]);
       setStreamError("");
@@ -404,8 +414,9 @@ export function useEvaluasi() {
       saveStoredEvaluasiId(created.evaluasiId);
       setTrackedRunId(created.runId);
       setTrackedSesiId(null);
+      setStartingRunUntil(Date.now() + 25_000);
       await queryClient.invalidateQueries({
-        queryKey: evaluasiQueryKeys.aktif(),
+        queryKey: evaluasiQueryKeys.all,
       });
       return { ...created, simulasi: false };
     },

@@ -19,6 +19,7 @@ import { useEvaluasi } from "../hooks/useEvaluasi";
 import { QuestionCard } from "../components/evaluasi/QuestionRegistry";
 import { SaranCards } from "../components/evaluasi/SaranCards";
 import { ApiError, getFriendlyErrorMessage } from "../lib/apiClient";
+import { agentApi } from "../lib/siamuApi";
 import { getTodayJakartaIso } from "../lib/siamuAdapters";
 import { formatRupiah, WARUNG_PROFILE } from "../data/warungSeed";
 import type {
@@ -369,8 +370,11 @@ export function EvaluasiPage() {
     switch (evaluasi.status) {
       case "BERJALAN":
         return "Agen sedang menganalisis";
-      case "MENUNGGU_JAWABAN":
-        return `Menunggu jawaban (Ronde ${evaluasi.ronde}/${evaluasi.maksRonde})`;
+      case "MENUNGGU_JAWABAN": {
+        const ronde = evaluasi.ronde ?? sesiAktif?.ronde ?? 1;
+        const maksRonde = evaluasi.maksRonde ?? sesiAktif?.maksRonde ?? 2;
+        return `Menunggu jawaban (Ronde ${ronde}/${maksRonde})`;
+      }
       case "SELESAI":
         return "Evaluasi selesai";
       case "DATA_KURANG":
@@ -380,7 +384,22 @@ export function EvaluasiPage() {
       default:
         return evaluasi.status;
     }
-  }, [evaluasi]);
+  }, [evaluasi, sesiAktif?.maksRonde, sesiAktif?.ronde]);
+
+  const handleCancelActiveRun = async () => {
+    if (!evaluasi?.runId) return;
+    setActionError("");
+    setActionNotice("");
+    try {
+      await agentApi.cancelRun(evaluasi.runId);
+      await refreshLive();
+      setActionNotice(
+        "Sesi evaluasi aktif dibatalkan. Anda kini bisa memulai evaluasi baru."
+      );
+    } catch (err) {
+      setActionError(getFriendlyErrorMessage(err));
+    }
+  };
 
   return (
     <div className="min-h-[100dvh] bg-mint-canvas text-mint-ink font-body antialiased selection:bg-spring-mint selection:text-mint-ink">
@@ -689,13 +708,26 @@ export function EvaluasiPage() {
                   <span>{actionError || initialError || streamError}</span>
                 </div>
                 {!isSimulasi && (
-                  <button
-                    type="button"
-                    onClick={() => void handleStartEvaluasi(undefined, true)}
-                    className="inline-flex min-h-[40px] items-center rounded-full bg-mint-ink px-3.5 text-[12px] font-semibold text-mint-on-dark"
-                  >
-                    Buka Mode Simulasi
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {evaluasi?.runId &&
+                      (evaluasi.status === "MENUNGGU_JAWABAN" ||
+                        evaluasi.status === "BERJALAN") && (
+                        <button
+                          type="button"
+                          onClick={() => void handleCancelActiveRun()}
+                          className="inline-flex min-h-[40px] items-center rounded-full border border-danger bg-mint-card px-3.5 text-[12px] font-semibold text-danger hover:bg-danger-soft"
+                        >
+                          Batalkan Sesi Aktif
+                        </button>
+                      )}
+                    <button
+                      type="button"
+                      onClick={() => void handleStartEvaluasi(undefined, true)}
+                      className="inline-flex min-h-[40px] items-center rounded-full bg-mint-ink px-3.5 text-[12px] font-semibold text-mint-on-dark"
+                    >
+                      Buka Mode Simulasi
+                    </button>
+                  </div>
                 )}
               </div>
             )}
@@ -805,8 +837,8 @@ export function EvaluasiPage() {
                   ))}
                 </div>
 
-                {/* Sticky Mobile-Friendly Submit Bar */}
-                <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-[24px] border border-mint-ink bg-mint-card/95 p-3.5 shadow-[0_8px_28px_rgba(0,0,0,0.08)] backdrop-blur-sm">
+                {/* Submit Bar (diletakkan rapi di bawah daftar pertanyaan agar tidak menutupi kartu) */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] border border-mint-ink bg-mint-card p-3.5 shadow-[0_8px_28px_rgba(0,0,0,0.06)]">
                   <span className="text-[13px] font-medium text-mint-muted">
                     Pertanyaan yang belum dipilih otomatis dikirim sebagai{" "}
                     <strong className="text-mint-ink">Lewati</strong>.

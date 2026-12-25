@@ -675,7 +675,7 @@ export function EvaluasiPage() {
         </section>
 
         {/* Feedback Alerts */}
-        {(actionNotice || actionError || initialError || streamError) && (
+        {(actionNotice || actionError || initialError) && (
           <div className="flex flex-col gap-2">
             {actionNotice && (
               <div
@@ -693,7 +693,7 @@ export function EvaluasiPage() {
               </div>
             )}
 
-            {(actionError || initialError || streamError) && (
+            {(actionError || initialError) && (
               <div
                 role="alert"
                 className="dash-fade flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-danger bg-danger-soft px-4 py-3 text-[13px] font-semibold text-danger"
@@ -705,7 +705,7 @@ export function EvaluasiPage() {
                     aria-hidden="true"
                     className="shrink-0"
                   />
-                  <span>{actionError || initialError || streamError}</span>
+                  <span>{actionError || initialError}</span>
                 </div>
                 {!isSimulasi && (
                   <div className="flex flex-wrap items-center gap-2">
@@ -1069,9 +1069,8 @@ export function EvaluasiPage() {
 
               {logs.length === 0 ? (
                 <p className="mt-3 text-[13px] text-mint-muted">
-                  Jejak langkah agen (cek stok, validasi jawaban, pembuatan
-                  saran) akan muncul di sini secara langsung saat evaluasi
-                  berjalan.
+                  {streamError ||
+                    "Jejak langkah agen (cek stok, validasi jawaban, pembuatan saran) akan muncul di sini secara langsung saat evaluasi berjalan."}
                 </p>
               ) : (
                 <ol className="mt-3 flex flex-col gap-2">

@@ -527,7 +527,6 @@ export function openSseStream(
 
     const headers = new Headers({
       Accept: "text/event-stream",
-      "Cache-Control": "no-cache",
     });
 
     const token = getAccessToken();
@@ -542,6 +541,7 @@ export function openSseStream(
     try {
       const res = await fetch(url, {
         method: "GET",
+        cache: "no-store",
         headers,
         signal: controller.signal,
       });

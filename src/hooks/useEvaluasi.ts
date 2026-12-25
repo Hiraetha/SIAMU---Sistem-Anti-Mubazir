@@ -149,6 +149,13 @@ export function useEvaluasi() {
     queryKey: evaluasiQueryKeys.detail(liveEvaluasiId ?? ""),
     queryFn: () => evaluasiApi.getDetail(liveEvaluasiId!),
     enabled: isAuthenticated && !simState && Boolean(liveEvaluasiId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      if (status === "BERJALAN" && streamStatus !== "connected") {
+        return 4000;
+      }
+      return false;
+    },
   });
 
   const liveEvaluasi: Evaluasi | null =
@@ -284,9 +291,13 @@ export function useEvaluasi() {
           setStreamStatus("closed");
         }
       },
-      onError: (err, willRetry) => {
+      onError: (_err, willRetry) => {
         setStreamStatus(willRetry ? "reconnecting" : "closed");
-        setStreamError(getFriendlyErrorMessage(err));
+        if (!willRetry) {
+          setStreamError(
+            "Koneksi live SSE terputus; halaman tetap menyinkronkan data secara otomatis."
+          );
+        }
       },
       onClose: () => {
         setStreamStatus((prev) =>

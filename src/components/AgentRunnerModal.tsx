@@ -30,6 +30,10 @@ import {
   type RisetWebResponse,
 } from "../lib/siamuApi";
 import { getTodayJakartaIso } from "../lib/siamuAdapters";
+import {
+  normalizeLangkahMasak,
+  toLangkahMasakPayload,
+} from "../lib/langkahMasak";
 import { formatRupiah } from "../data/warungSeed";
 
 interface AgentRunnerModalProps {
@@ -39,15 +43,19 @@ interface AgentRunnerModalProps {
 
 type AgentModalTab = "rencana" | "resep" | "riset";
 
-function normalizeLangkahList(raw?: string[] | string | null): string[] {
-  if (!raw) return [];
-  if (Array.isArray(raw)) {
-    return raw.map((s) => String(s).trim()).filter(Boolean);
+function extractRunApprovalCount(run: AgentRunDto): number {
+  if (run.approvalIds && run.approvalIds.length > 0) {
+    return run.approvalIds.length;
   }
-  return raw
-    .split(/\r?\n/)
-    .map((s) => s.replace(/^\d+[.)]\s*/, "").trim())
-    .filter(Boolean);
+  const ids = new Set<string>();
+  for (const tc of run.toolCalls ?? []) {
+    const out = tc.output ?? tc.result;
+    if (out && typeof out === "object" && "approvalId" in out) {
+      const val = (out as { approvalId?: unknown }).approvalId;
+      if (typeof val === "string" && val) ids.add(val);
+    }
+  }
+  return ids.size;
 }
 
 function normalizeRisetSumber(
@@ -347,7 +355,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
     const { draft } = generatedResep;
     setSavingResep(true);
     try {
-      const langkah = normalizeLangkahList(draft.langkahMasak);
+      const langkahPayload = toLangkahMasakPayload(draft.langkahMasak);
       const created = await menuApi.create({
         nama: draft.namaMenu,
         kategori: draft.kategori || "Lauk Utama",
@@ -358,7 +366,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
         targetMarginPct: Number(resepMargin) || 40,
         deskripsi: draft.deskripsi || undefined,
         estimasiMenit: draft.estimasiMenit || undefined,
-        langkahMasak: langkah.length > 0 ? langkah : undefined,
+        langkahMasak: langkahPayload.length > 0 ? langkahPayload : undefined,
         fotoUrl: draft.fotoUrl || undefined,
       });
 
@@ -770,13 +778,12 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                   </p>
                 )}
 
-                {selectedRun.approvalIds &&
-                  selectedRun.approvalIds.length > 0 && (
-                    <div className="rounded-[10px] bg-spring-mint/60 px-2.5 py-1.5 font-semibold text-mint-ink">
-                      {selectedRun.approvalIds.length} draf approval masuk ke
-                      Gerbang Pemilik.
-                    </div>
-                  )}
+                {extractRunApprovalCount(selectedRun) > 0 && (
+                  <div className="rounded-[10px] bg-spring-mint/60 px-2.5 py-1.5 font-semibold text-mint-ink">
+                    {extractRunApprovalCount(selectedRun)} draf approval masuk ke
+                    Gerbang Pemilik.
+                  </div>
+                )}
 
                 {selectedRun.toolCalls && selectedRun.toolCalls.length > 0 && (
                   <div className="flex flex-col gap-1.5 border-t border-mint-outline pt-2">
@@ -784,20 +791,25 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                       Tool Calls ({selectedRun.toolCalls.length}):
                     </span>
                     <ul className="flex max-h-[160px] flex-col gap-1 overflow-y-auto">
-                      {selectedRun.toolCalls.map((tc, idx) => (
-                        <li
-                          key={`${tc.name ?? tc.tool ?? "tool"}-${idx}`}
-                          className="flex items-center justify-between gap-2 rounded-[10px] bg-mint-subtle px-2.5 py-1.5"
-                        >
-                          <span className="truncate font-mono text-[11px] font-semibold text-mint-ink">
-                            {tc.name ?? tc.tool ?? `step-${idx + 1}`}
-                          </span>
-                          <span className="shrink-0 text-[11px] text-mint-muted">
-                            {tc.status ?? "ok"}
-                            {tc.durationMs ? ` · ${tc.durationMs}ms` : ""}
-                          </span>
-                        </li>
-                      ))}
+                      {selectedRun.toolCalls.map((tc, idx) => {
+                        const toolLabel =
+                          tc.namaTool ?? tc.name ?? tc.tool ?? `step-${idx + 1}`;
+                        const ms = tc.durasiMs ?? tc.durationMs;
+                        return (
+                          <li
+                            key={`${tc.id ?? toolLabel}-${idx}`}
+                            className="flex items-center justify-between gap-2 rounded-[10px] bg-mint-subtle px-2.5 py-1.5"
+                          >
+                            <span className="truncate font-mono text-[11px] font-semibold text-mint-ink">
+                              {toolLabel}
+                            </span>
+                            <span className="shrink-0 text-[11px] text-mint-muted">
+                              {tc.status ?? "ok"}
+                              {ms !== undefined ? ` · ${ms}ms` : ""}
+                            </span>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                 )}
@@ -832,7 +844,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                       }`}
                     >
                       <span className="min-w-0 truncate font-semibold text-mint-ink">
-                        {run.tujuan || run.tanggal || run.id}
+                        {run.pemicu || run.tujuan || run.tanggal || run.id}
                       </span>
                       <span className="shrink-0 rounded-full bg-mint-subtle px-2 py-0.5 text-[11px] font-bold text-mint-ink">
                         {run.status ?? "selesai"}
@@ -1047,19 +1059,80 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                     </div>
                   )}
 
-                  {normalizeLangkahList(generatedResep.draft.langkahMasak)
-                    .length > 0 && (
+                  {(generatedResep.draft.bumbuTambahan?.length ?? 0) > 0 && (
                     <div>
                       <span className="text-[12px] font-bold text-mint-ink">
-                        Langkah Memasak
+                        Bumbu Tambahan
                       </span>
-                      <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-[12px] leading-relaxed text-mint-ink">
-                        {normalizeLangkahList(
-                          generatedResep.draft.langkahMasak
-                        ).map((step, idx) => (
-                          <li key={idx}>{step}</li>
-                        ))}
-                      </ol>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {(generatedResep.draft.bumbuTambahan ?? []).map(
+                          (bumbu, idx) => (
+                            <span
+                              key={`${bumbu}-${idx}`}
+                              className="rounded-full border border-mint-outline bg-mint-subtle px-2.5 py-0.5 text-[11px] font-medium text-mint-ink"
+                            >
+                              {bumbu}
+                            </span>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {(() => {
+                    const langkahSteps = normalizeLangkahMasak(
+                      generatedResep.draft.langkahMasak
+                    );
+                    if (langkahSteps.length === 0) return null;
+                    return (
+                      <div>
+                        <span className="text-[12px] font-bold text-mint-ink">
+                          Langkah Memasak ({langkahSteps.length})
+                        </span>
+                        <ol className="mt-1.5 flex flex-col gap-2 text-[12px] leading-relaxed text-mint-ink">
+                          {langkahSteps.map((step, idx) => (
+                            <li
+                              key={`${step.langkahKe}-${idx}`}
+                              className="rounded-[12px] border border-mint-outline bg-mint-subtle p-2.5"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <span className="font-bold text-mint-ink">
+                                  {step.langkahKe}.{" "}
+                                  {step.judul ?? `Langkah ${step.langkahKe}`}
+                                </span>
+                                {step.durasiMenit ? (
+                                  <span className="rounded-full bg-mint-card px-2 py-0.5 text-[11px] font-semibold text-mint-muted">
+                                    ~{step.durasiMenit} mnt
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="mt-1 text-mint-ink">
+                                {step.instruksi}
+                              </p>
+                              {step.tips && (
+                                <p className="mt-1 text-[11px] font-medium text-mint-muted">
+                                  Tips: {step.tips}
+                                </p>
+                              )}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    );
+                  })()}
+
+                  {(generatedResep.model || generatedResep.catatanDeterministic) && (
+                    <div className="rounded-[12px] border border-mint-outline bg-mint-canvas px-3 py-2 text-[11px] text-mint-muted">
+                      {generatedResep.model && (
+                        <span className="block font-semibold text-mint-ink">
+                          Sumber: {generatedResep.model}
+                        </span>
+                      )}
+                      {generatedResep.catatanDeterministic && (
+                        <span className="mt-0.5 block">
+                          {generatedResep.catatanDeterministic}
+                        </span>
+                      )}
                     </div>
                   )}
 

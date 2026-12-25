@@ -65,3 +65,20 @@ test("Feature 4: Riset Pasar / Tren Resep via Web Browsing endpoint and UI", () 
   assert.match(agentModalSrc, /Jalankan Riset Web/);
   assert.match(agentModalSrc, /agentApi\.risetWeb/);
 });
+
+test("Structured langkahMasak objects and live toolCalls (namaTool/durasiMs) render cleanly without [object Object]", () => {
+  const langkahHelperSrc = fs.readFileSync(
+    path.join(root, "src", "lib", "langkahMasak.ts"),
+    "utf8"
+  );
+  assert.match(langkahHelperSrc, /export function normalizeLangkahMasak/);
+  assert.match(langkahHelperSrc, /export function toLangkahMasakPayload/);
+  assert.match(langkahHelperSrc, /obj\.instruksi/);
+  assert.match(langkahHelperSrc, /obj\.judul/);
+  assert.match(langkahHelperSrc, /obj\.durasiMenit/);
+  assert.match(agentModalSrc, /normalizeLangkahMasak/);
+  assert.match(agentModalSrc, /toLangkahMasakPayload/);
+  assert.match(agentModalSrc, /tc\.namaTool/);
+  assert.match(agentModalSrc, /tc\.durasiMs/);
+  assert.match(menuAiPanelSrc, /normalizeLangkahMasak/);
+});

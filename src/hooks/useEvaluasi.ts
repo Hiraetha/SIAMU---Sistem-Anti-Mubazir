@@ -100,28 +100,6 @@ function describeStreamEvent(ev: KejadianStream): {
   }
 }
 
-const LAST_EVAL_STORAGE_KEY = "siamu:lastEvaluasiId";
-
-function readStoredEvaluasiId(): string | null {
-  try {
-    return window.sessionStorage.getItem(LAST_EVAL_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function saveStoredEvaluasiId(id: string | null): void {
-  try {
-    if (id) {
-      window.sessionStorage.setItem(LAST_EVAL_STORAGE_KEY, id);
-    } else {
-      window.sessionStorage.removeItem(LAST_EVAL_STORAGE_KEY);
-    }
-  } catch {
-    // Ignore storage errors
-  }
-}
-
 export function useEvaluasi() {
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuth();
@@ -129,7 +107,7 @@ export function useEvaluasi() {
 
   const [simState, setSimState] = useState<SimulasiEvaluasiState | null>(null);
   const [trackedEvaluasiId, setTrackedEvaluasiId] = useState<string | null>(
-    () => readStoredEvaluasiId()
+    null
   );
   const [trackedSesiId, setTrackedSesiId] = useState<string | null>(null);
   const [trackedRunId, setTrackedRunId] = useState<string | null>(null);
@@ -185,13 +163,13 @@ export function useEvaluasi() {
     return [];
   }, [kandidatAgentQuery.data]);
 
-  // Simpan ID evaluasi aktif agar saat status berubah menjadi SELESAI (dan /aktif jadi null),
-  // hasil evaluasi tetap tampil melalui GET /api/v1/evaluasi/:id
+  // Simpan ID evaluasi aktif di memori sesi saat ini agar ketika status berubah
+  // menjadi SELESAI (dan /aktif jadi null), hasil langsung tetap tampil;
+  // tetapi saat halaman di-refresh, tampilan awal kembali bersih (riwayat dibuka via klik).
   useEffect(() => {
     const activeId = aktifQuery.data?.evaluasi?.id;
     if (activeId) {
       setTrackedEvaluasiId(activeId);
-      saveStoredEvaluasiId(activeId);
     }
     if (aktifQuery.data?.sesiAktif) {
       setStartingRunUntil(0);
@@ -202,7 +180,6 @@ export function useEvaluasi() {
     selectedEvaluasiId ??
     aktifQuery.data?.evaluasi?.id ??
     trackedEvaluasiId ??
-    riwayatEvaluasi[0]?.id ??
     null;
 
   const isAwaitingNewRun = startingRunUntil > Date.now();
@@ -411,7 +388,6 @@ export function useEvaluasi() {
       setStreamError("");
       const created = await evaluasiApi.mulai(req);
       setTrackedEvaluasiId(created.evaluasiId);
-      saveStoredEvaluasiId(created.evaluasiId);
       setTrackedRunId(created.runId);
       setTrackedSesiId(null);
       setStartingRunUntil(Date.now() + 25_000);
@@ -498,7 +474,6 @@ export function useEvaluasi() {
         const resolvedEvalId = res?.evaluasi?.id ?? liveEvaluasiId;
         if (resolvedEvalId) {
           setTrackedEvaluasiId(resolvedEvalId);
-          saveStoredEvaluasiId(resolvedEvalId);
         }
         setTrackedSesiId(null);
         if (res?.evaluasi && resolvedEvalId) {
@@ -639,7 +614,6 @@ export function useEvaluasi() {
     setSimState(null);
     setSelectedEvaluasiId(id);
     setTrackedEvaluasiId(id);
-    saveStoredEvaluasiId(id);
   }, []);
 
   return {

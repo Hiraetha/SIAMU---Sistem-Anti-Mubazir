@@ -142,6 +142,7 @@ export function EvaluasiPage() {
   );
   const [sourceAgentRunId, setSourceAgentRunId] = useState("");
   const [catatanPemilik, setCatatanPemilik] = useState("");
+  const [showResolvedSaran, setShowResolvedSaran] = useState(false);
 
   const [answers, setAnswers] = useState<Record<string, DrafJawabanItem>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -380,6 +381,21 @@ export function EvaluasiPage() {
     }
     return evaluasi.ringkasan.angka ?? [];
   }, [evaluasi?.ringkasan]);
+
+  const { actionableSaran, resolvedSaran } = useMemo(() => {
+    const all = evaluasi?.saran ?? [];
+    const actionable = all.filter(
+      (s) => s.status === "DRAF" || s.status === "MENUNGGU_APPROVAL"
+    );
+    const resolved = all.filter(
+      (s) => s.status !== "DRAF" && s.status !== "MENUNGGU_APPROVAL"
+    );
+    return { actionableSaran: actionable, resolvedSaran: resolved };
+  }, [evaluasi?.saran]);
+
+  const displayedSaran = showResolvedSaran
+    ? (evaluasi?.saran ?? [])
+    : actionableSaran;
 
   const hasEvaluasiOutput = Boolean(
     evaluasi &&
@@ -1015,20 +1031,49 @@ export function EvaluasiPage() {
 
                 {/* Saran Penyesuaian */}
                 <section className="flex flex-col gap-3">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 className="font-display text-[22px] font-bold text-mint-ink">
-                      Saran Penyesuaian Besok ({(evaluasi.saran ?? []).length})
-                    </h2>
-                    <span className="text-[12px] font-semibold text-mint-muted">
-                      Porsi: terapkan langsung · Harga: wajib Approval Pemilik
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <h2 className="font-display text-[22px] font-bold text-mint-ink">
+                        Saran Penyesuaian Besok ({actionableSaran.length})
+                      </h2>
+                      <span className="text-[12px] font-semibold text-mint-muted">
+                        Porsi: terapkan langsung · Harga: wajib Approval Pemilik
+                      </span>
+                    </div>
+                    {resolvedSaran.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowResolvedSaran((prev) => !prev)}
+                        className="inline-flex min-h-[34px] items-center rounded-full border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-ink hover:bg-mint-subtle"
+                      >
+                        {showResolvedSaran
+                          ? "Sembunyikan yang sudah diterapkan"
+                          : `Tampilkan riwayat saran (${resolvedSaran.length})`}
+                      </button>
+                    )}
                   </div>
-                  <SaranCards
-                    saranList={evaluasi.saran ?? []}
-                    busySaranId={busySaranId}
-                    onTerapkan={(id) => void handleTerapkanSaran(id)}
-                    onAbaikan={(id) => void handleAbaikanSaran(id)}
-                  />
+                  {displayedSaran.length === 0 && resolvedSaran.length > 0 ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[20px] border border-mint-outline bg-mint-card px-4 py-3.5 text-[13px] text-mint-muted">
+                      <span>
+                        Semua {resolvedSaran.length} saran pada evaluasi ini
+                        sudah ditindaklanjuti.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowResolvedSaran(true)}
+                        className="font-semibold text-mint-ink underline"
+                      >
+                        Lihat riwayat saran
+                      </button>
+                    </div>
+                  ) : (
+                    <SaranCards
+                      saranList={displayedSaran}
+                      busySaranId={busySaranId}
+                      onTerapkan={(id) => void handleTerapkanSaran(id)}
+                      onAbaikan={(id) => void handleAbaikanSaran(id)}
+                    />
+                  )}
                 </section>
 
                 {/* Per-Menu Evaluation Breakdown */}

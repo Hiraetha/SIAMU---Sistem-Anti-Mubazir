@@ -428,7 +428,7 @@ export function EvaluasiPage() {
                 {isSimulasi
                   ? "Simulasi · Data Sintetis"
                   : isAuthenticated && user
-                    ? `Live API · ${user.nama} (${user.peran === "pemilik" ? "Pemilik" : "Staf"})`
+                    ? `Live  · ${user.nama} (${user.peran === "pemilik" ? "Pemilik" : "Staf"})`
                     : `Mode Demo · ${WARUNG_PROFILE.nama}`}
               </span>
             </span>
@@ -754,6 +754,8 @@ export function EvaluasiPage() {
                 </p>
               </section>
             ) : sesiAktif &&
+              evaluasi?.status !== "SELESAI" &&
+              evaluasi?.status !== "DATA_KURANG" &&
               (evaluasi?.status === "MENUNGGU_JAWABAN" ||
                 sesiAktif.status === "DIAJUKAN" ||
                 sesiAktif.status === "KEDALUWARSA") ? (
@@ -910,9 +912,9 @@ export function EvaluasiPage() {
                     <p className="mt-2 text-[14px] leading-relaxed text-mint-ink">
                       {evaluasi.ringkasan.teks}
                     </p>
-                    {evaluasi.ringkasan.angka.length > 0 && (
+                    {(evaluasi.ringkasan.angka?.length ?? 0) > 0 && (
                       <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                        {evaluasi.ringkasan.angka.map((item, idx) => (
+                        {(evaluasi.ringkasan.angka ?? []).map((item, idx) => (
                           <div
                             key={`ringkasan-${idx}`}
                             className="rounded-[16px] border border-mint-outline bg-mint-subtle px-4 py-3"
@@ -938,14 +940,14 @@ export function EvaluasiPage() {
                 <section className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 className="font-display text-[22px] font-bold text-mint-ink">
-                      Saran Penyesuaian Besok ({evaluasi.saran.length})
+                      Saran Penyesuaian Besok ({(evaluasi.saran ?? []).length})
                     </h2>
                     <span className="text-[12px] font-semibold text-mint-muted">
                       Porsi: terapkan langsung · Harga: wajib Approval Pemilik
                     </span>
                   </div>
                   <SaranCards
-                    saranList={evaluasi.saran}
+                    saranList={evaluasi.saran ?? []}
                     busySaranId={busySaranId}
                     onTerapkan={(id) => void handleTerapkanSaran(id)}
                     onAbaikan={(id) => void handleAbaikanSaran(id)}
@@ -953,7 +955,7 @@ export function EvaluasiPage() {
                 </section>
 
                 {/* Per-Menu Evaluation Breakdown */}
-                {evaluasi.item.length > 0 && (
+                {(evaluasi.item?.length ?? 0) > 0 && (
                   <section className="rounded-[28px] border border-mint-outline bg-mint-card p-5">
                     <h2 className="font-display text-[20px] font-bold text-mint-ink">
                       Rincian Realisasi per Menu
@@ -971,7 +973,7 @@ export function EvaluasiPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {evaluasi.item.map((row) => (
+                          {(evaluasi.item ?? []).map((row) => (
                             <tr
                               key={row.resepId}
                               className="border-b border-mint-outline/60 last:border-b-0"

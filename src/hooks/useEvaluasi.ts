@@ -100,6 +100,28 @@ function describeStreamEvent(ev: KejadianStream): {
   }
 }
 
+const LAST_EVAL_STORAGE_KEY = "siamu:lastEvaluasiId";
+
+function readStoredEvaluasiId(): string | null {
+  try {
+    return window.sessionStorage.getItem(LAST_EVAL_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredEvaluasiId(id: string | null): void {
+  try {
+    if (id) {
+      window.sessionStorage.setItem(LAST_EVAL_STORAGE_KEY, id);
+    } else {
+      window.sessionStorage.removeItem(LAST_EVAL_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function useEvaluasi() {
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuth();
@@ -107,7 +129,7 @@ export function useEvaluasi() {
 
   const [simState, setSimState] = useState<SimulasiEvaluasiState | null>(null);
   const [trackedEvaluasiId, setTrackedEvaluasiId] = useState<string | null>(
-    null
+    () => readStoredEvaluasiId()
   );
   const [trackedSesiId, setTrackedSesiId] = useState<string | null>(null);
   const [trackedRunId, setTrackedRunId] = useState<string | null>(null);
@@ -142,8 +164,18 @@ export function useEvaluasi() {
     return [];
   }, [kandidatAgentQuery.data]);
 
+  // Simpan ID evaluasi aktif agar saat status berubah menjadi SELESAI (dan /aktif jadi null),
+  // hasil evaluasi tetap tampil melalui GET /api/v1/evaluasi/:id
+  useEffect(() => {
+    const activeId = aktifQuery.data?.evaluasi?.id;
+    if (activeId) {
+      setTrackedEvaluasiId(activeId);
+      saveStoredEvaluasiId(activeId);
+    }
+  }, [aktifQuery.data?.evaluasi?.id]);
+
   const liveEvaluasiId =
-    trackedEvaluasiId ?? aktifQuery.data?.evaluasi?.id ?? null;
+    aktifQuery.data?.evaluasi?.id ?? trackedEvaluasiId ?? null;
 
   const detailQuery = useQuery({
     queryKey: evaluasiQueryKeys.detail(liveEvaluasiId ?? ""),
@@ -345,6 +377,7 @@ export function useEvaluasi() {
       setStreamError("");
       const created = await evaluasiApi.mulai(req);
       setTrackedEvaluasiId(created.evaluasiId);
+      saveStoredEvaluasiId(created.evaluasiId);
       setTrackedRunId(created.runId);
       setTrackedSesiId(null);
       await queryClient.invalidateQueries({
@@ -427,13 +460,25 @@ export function useEvaluasi() {
           },
           args.idempotencyKey
         );
+        const resolvedEvalId = res?.evaluasi?.id ?? liveEvaluasiId;
+        if (resolvedEvalId) {
+          setTrackedEvaluasiId(resolvedEvalId);
+          saveStoredEvaluasiId(resolvedEvalId);
+        }
+        setTrackedSesiId(null);
+        if (res?.evaluasi && resolvedEvalId) {
+          queryClient.setQueryData(
+            evaluasiQueryKeys.detail(resolvedEvalId),
+            res.evaluasi
+          );
+        }
         await Promise.all([
           queryClient.invalidateQueries({
             queryKey: evaluasiQueryKeys.aktif(),
           }),
-          liveEvaluasiId
+          resolvedEvalId
             ? queryClient.invalidateQueries({
-                queryKey: evaluasiQueryKeys.detail(liveEvaluasiId),
+                queryKey: evaluasiQueryKeys.detail(resolvedEvalId),
               })
             : Promise.resolve(),
         ]);

@@ -117,6 +117,7 @@ export function EvaluasiPage() {
     riwayatEvaluasi,
     selectEvaluasiById,
     kandidatAgent,
+    isProcessingAnswer,
     isSimulasi,
     isLoadingInitial,
     initialError,
@@ -382,6 +383,19 @@ export function EvaluasiPage() {
     return evaluasi.ringkasan.angka ?? [];
   }, [evaluasi?.ringkasan]);
 
+  // Perbarui pesan notice secara otomatis begitu hasil evaluasi selesai agar tidak tertahan di teks "menunggu..."
+  useEffect(() => {
+    if (!actionNotice || !evaluasi) return;
+    if (evaluasi.status === "SELESAI") {
+      setActionNotice(
+        "Evaluasi selesai. Lihat ringkasan dan saran penyesuaian di bawah."
+      );
+    } else if (evaluasi.status === "DATA_KURANG") {
+      setActionNotice(
+        "Evaluasi selesai: data realisasi pada tanggal ini belum cukup untuk membuat saran penyesuaian."
+      );
+    }
+  }, [evaluasi?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const { actionableSaran, resolvedSaran } = useMemo(() => {
     const all = evaluasi?.saran ?? [];
     const actionable = all.filter(
@@ -794,6 +808,26 @@ export function EvaluasiPage() {
                   Memeriksa sesi evaluasi aktif dari server...
                 </p>
               </section>
+            ) : isProcessingAnswer || evaluasi?.status === "BERJALAN" ? (
+              <section
+                aria-busy="true"
+                className="flex flex-col items-center justify-center gap-3 rounded-[32px] border border-mint-ink bg-mint-card px-6 py-12 text-center"
+              >
+                <CircleNotch
+                  size={30}
+                  weight="bold"
+                  aria-hidden="true"
+                  className="animate-spin text-mint-ink"
+                />
+                <h2 className="font-display text-[22px] font-bold text-mint-ink">
+                  Agen sedang memproses jawaban &amp; menyusun saran...
+                </h2>
+                <p className="max-w-[480px] text-[14px] text-mint-muted">
+                  Halaman ini akan diperbarui otomatis begitu ronde berikutnya
+                  atau saran penyesuaian besok siap, tanpa perlu me-refresh
+                  browser.
+                </p>
+              </section>
             ) : sesiAktif &&
               evaluasi?.status !== "SELESAI" &&
               evaluasi?.status !== "DATA_KURANG" &&
@@ -914,25 +948,6 @@ export function EvaluasiPage() {
                   </button>
                 </div>
               </form>
-            ) : evaluasi?.status === "BERJALAN" ? (
-              <section
-                aria-busy="true"
-                className="flex flex-col items-center justify-center gap-3 rounded-[32px] border border-mint-ink bg-mint-card px-6 py-12 text-center"
-              >
-                <CircleNotch
-                  size={30}
-                  weight="bold"
-                  aria-hidden="true"
-                  className="animate-spin text-mint-ink"
-                />
-                <h2 className="font-display text-[22px] font-bold text-mint-ink">
-                  Agen sedang menyiapkan evaluasi harian
-                </h2>
-                <p className="max-w-[460px] text-[14px] text-mint-muted">
-                  Membaca stok kritis, realisasi penjualan, dan menyusun
-                  pertanyaan singkat untuk dapur Anda.
-                </p>
-              </section>
             ) : evaluasi &&
               (evaluasi.status === "SELESAI" ||
                 evaluasi.status === "DATA_KURANG") ? (

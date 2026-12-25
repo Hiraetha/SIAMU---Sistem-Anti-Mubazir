@@ -120,15 +120,23 @@ export function useEvaluasi() {
     null
   );
   const [startingRunUntil, setStartingRunUntil] = useState<number>(0);
+  const [submittedSesiId, setSubmittedSesiId] = useState<string | null>(null);
+  const [awaitingAnswerUntil, setAwaitingAnswerUntil] = useState<number>(0);
 
   const lastEventIdRef = useRef<string | undefined>(undefined);
+
+  const isPollingPending =
+    startingRunUntil > Date.now() || awaitingAnswerUntil > Date.now();
 
   // 1. Recovery otomatis lewat GET /api/v1/evaluasi/aktif saat halaman dibuka/refresh
   const aktifQuery = useQuery({
     queryKey: evaluasiQueryKeys.aktif(),
     queryFn: evaluasiApi.getAktif,
     enabled: isAuthenticated && !simState,
-    refetchInterval: () => (startingRunUntil > Date.now() ? 2500 : false),
+    refetchInterval: () =>
+      startingRunUntil > Date.now() || awaitingAnswerUntil > Date.now()
+        ? 2000
+        : false,
   });
 
   // 1b. Daftar riwayat evaluasi (GET /api/v1/evaluasi)
@@ -182,8 +190,6 @@ export function useEvaluasi() {
     trackedEvaluasiId ??
     null;
 
-  const isAwaitingNewRun = startingRunUntil > Date.now();
-
   const detailQuery = useQuery({
     queryKey: evaluasiQueryKeys.detail(liveEvaluasiId ?? ""),
     queryFn: () => evaluasiApi.getDetail(liveEvaluasiId!),
@@ -191,10 +197,10 @@ export function useEvaluasi() {
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       if (
-        isAwaitingNewRun ||
+        isPollingPending ||
         (status === "BERJALAN" && streamStatus !== "connected")
       ) {
-        return 2500;
+        return 2000;
       }
       return false;
     },
@@ -202,6 +208,30 @@ export function useEvaluasi() {
 
   const liveEvaluasi: Evaluasi | null =
     detailQuery.data ?? aktifQuery.data?.evaluasi ?? null;
+
+  // Hentikan loading/polling otomatis begitu ronde baru muncul atau evaluasi selesai
+  useEffect(() => {
+    if (awaitingAnswerUntil <= Date.now()) return;
+    const nextSesiId = aktifQuery.data?.sesiAktif?.id ?? null;
+    const status = liveEvaluasi?.status;
+    const hasNewRound = Boolean(nextSesiId && nextSesiId !== submittedSesiId);
+    const isTerminal =
+      status === "SELESAI" || status === "DATA_KURANG" || status === "GAGAL";
+
+    if (hasNewRound || isTerminal) {
+      setAwaitingAnswerUntil(0);
+      setSubmittedSesiId(null);
+      void queryClient.invalidateQueries({
+        queryKey: [...evaluasiQueryKeys.all, "list"],
+      });
+    }
+  }, [
+    aktifQuery.data?.sesiAktif?.id,
+    awaitingAnswerUntil,
+    liveEvaluasi?.status,
+    queryClient,
+    submittedSesiId,
+  ]);
 
   const liveSesiId =
     trackedSesiId ??
@@ -476,6 +506,17 @@ export function useEvaluasi() {
           setTrackedEvaluasiId(resolvedEvalId);
         }
         setTrackedSesiId(null);
+        setSubmittedSesiId(args.sesiId);
+        const immediateStatus = res?.evaluasi?.status;
+        const alreadyDone =
+          immediateStatus === "SELESAI" ||
+          immediateStatus === "DATA_KURANG" ||
+          immediateStatus === "GAGAL";
+        if (!alreadyDone) {
+          setAwaitingAnswerUntil(Date.now() + 25_000);
+        } else {
+          setAwaitingAnswerUntil(0);
+        }
         if (res?.evaluasi && resolvedEvalId) {
           queryClient.setQueryData(
             evaluasiQueryKeys.detail(resolvedEvalId),
@@ -491,6 +532,9 @@ export function useEvaluasi() {
                 queryKey: evaluasiQueryKeys.detail(resolvedEvalId),
               })
             : Promise.resolve(),
+          queryClient.invalidateQueries({
+            queryKey: [...evaluasiQueryKeys.all, "list"],
+          }),
         ]);
         return res;
       } catch (err) {
@@ -616,6 +660,10 @@ export function useEvaluasi() {
     setTrackedEvaluasiId(id);
   }, []);
 
+  const isProcessingAnswer =
+    !simState &&
+    (awaitingAnswerUntil > Date.now() || startingRunUntil > Date.now());
+
   return {
     evaluasi: activeEvaluasi,
     sesiAktif: activeSesi,
@@ -623,6 +671,7 @@ export function useEvaluasi() {
     selectEvaluasiById,
     kandidatAgent,
     isLoadingKandidat: isAuthenticated && kandidatAgentQuery.isLoading,
+    isProcessingAnswer,
     isSimulasi,
     isLoadingInitial:
       isAuthenticated && !simState && (aktifQuery.isLoading || detailQuery.isLoading),

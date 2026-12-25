@@ -19,9 +19,11 @@ import {
   type SaranPenyesuaian,
   type SesiPertanyaan,
 } from "./contracts/kontrak-evaluasi";
+import type { LangkahMasakRaw, LangkahMasakStepDto } from "./langkahMasak";
 
 export * from "./contracts/kontrak";
 export * from "./contracts/kontrak-evaluasi";
+export type { LangkahMasakRaw, LangkahMasakStepDto } from "./langkahMasak";
 
 export type BaseUnit = "gram" | "ml" | "pcs";
 export type HppMethod = "FEFO_BATCH" | "WEIGHTED_AVG" | "LAST_PURCHASE";
@@ -76,7 +78,7 @@ export interface MenuDto {
   targetMarginPct?: number;
   deskripsi?: string | null;
   estimasiMenit?: number | null;
-  langkahMasak?: string[] | string | null;
+  langkahMasak?: LangkahMasakRaw;
   fotoUrl?: string | null;
   fotoStatus?: "belum" | "diproses" | "selesai" | "gagal" | string | null;
   aktif?: boolean;
@@ -119,14 +121,20 @@ export interface GeneratedResepDraft {
   estimasiMenit?: number;
   jumlahPorsiResep?: number;
   bahanResep?: GeneratedResepBahanDto[];
-  langkahMasak?: string[] | string;
+  bumbuTambahan?: string[];
+  langkahMasak?: LangkahMasakRaw;
+  estimasiHppTotalRp?: number;
   estimasiHppPerPorsiRp?: number;
   saranHargaJualRp?: number;
+  costIncomplete?: boolean;
   fotoUrl?: string | null;
 }
 
 export interface GenerateResepResponse {
   draft: GeneratedResepDraft;
+  catatanDeterministic?: string | null;
+  simulasi?: boolean;
+  model?: string | null;
   risetReferensi?:
     | RisetSumberDto[]
     | { ringkasan?: string; sumber?: RisetSumberDto[] }
@@ -137,7 +145,7 @@ export interface GenerateLangkahMasakResponse {
   menu?: MenuDto;
   deskripsi?: string;
   estimasiMenit?: number;
-  langkahMasak?: string[] | string;
+  langkahMasak?: LangkahMasakRaw;
 }
 
 export interface GenerateFotoMenuResponse {
@@ -267,8 +275,11 @@ export interface AgentRunDto {
   id: string;
   tanggal?: string;
   tujuan?: string;
+  pemicu?: string;
   targetPorsi?: number;
   mode?: AgentMode;
+  model?: string | null;
+  simulasi?: boolean;
   status?: string;
   ringkasan?: string;
   approvalIds?: string[];
@@ -281,14 +292,21 @@ export interface AgentRunDto {
     | null;
   siapEvaluasi?: boolean;
   toolCalls?: Array<{
+    id?: string;
     name?: string;
     tool?: string;
+    namaTool?: string;
     status?: string;
     args?: unknown;
+    input?: unknown;
     result?: unknown;
+    output?: Record<string, unknown> | unknown;
     durationMs?: number;
+    durasiMs?: number;
   }>;
   createdAt?: string;
+  mulai?: string;
+  selesai?: string | null;
   finishedAt?: string | null;
 }
 
@@ -560,7 +578,7 @@ export const menuApi = {
     targetMarginPct?: number;
     deskripsi?: string;
     estimasiMenit?: number;
-    langkahMasak?: string[];
+    langkahMasak?: LangkahMasakStepDto[] | string[];
     fotoUrl?: string;
   }) =>
     apiFetch<MenuDto>("/menu", {

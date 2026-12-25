@@ -7,6 +7,10 @@ import {
 } from "@phosphor-icons/react";
 import { apiFetchBlob, getFriendlyErrorMessage } from "../lib/apiClient";
 import {
+  normalizeLangkahMasak,
+  type NormalizedLangkahStep,
+} from "../lib/langkahMasak";
+import {
   agentApi,
   menuApi,
   type GayaFotoMenu,
@@ -20,17 +24,6 @@ interface MenuAiDetailPanelProps {
   onRefreshMenus: () => Promise<void>;
   onNotifySuccess: (msg: string) => void;
   onNotifyError: (msg: string) => void;
-}
-
-function normalizeSteps(raw?: string[] | string | null): string[] {
-  if (!raw) return [];
-  if (Array.isArray(raw)) {
-    return raw.map((s) => String(s).trim()).filter(Boolean);
-  }
-  return raw
-    .split(/\r?\n/)
-    .map((s) => s.replace(/^\d+[.)]\s*/, "").trim())
-    .filter(Boolean);
 }
 
 function extractMenus(payload: unknown): MenuDto[] {
@@ -60,7 +53,7 @@ export function MenuAiDetailPanel({
 
   const [localDeskripsi, setLocalDeskripsi] = useState<string>("");
   const [localEstimasi, setLocalEstimasi] = useState<number | null>(null);
-  const [localSteps, setLocalSteps] = useState<string[]>([]);
+  const [localSteps, setLocalSteps] = useState<NormalizedLangkahStep[]>([]);
   const [localFotoUrl, setLocalFotoUrl] = useState<string | null>(null);
   const [localFotoStatus, setLocalFotoStatus] = useState<string | null>(null);
 
@@ -81,7 +74,7 @@ export function MenuAiDetailPanel({
     setPollingFoto(false);
     setLocalDeskripsi(menu?.deskripsi ?? "");
     setLocalEstimasi(menu?.estimasiMenit ?? null);
-    setLocalSteps(normalizeSteps(menu?.langkahMasak));
+    setLocalSteps(normalizeLangkahMasak(menu?.langkahMasak));
     setLocalFotoUrl(menu?.fotoUrl ?? null);
     setLocalFotoStatus(menu?.fotoStatus ?? null);
   }, [menu]);
@@ -164,12 +157,14 @@ export function MenuAiDetailPanel({
         `Sajian rumahan khas ${menu.nama} dengan bumbu segar pilihan.`
       );
       setLocalEstimasi(20);
-      setLocalSteps([
-        "Siapkan bahan sesuai komposisi resep dan cuci bersih.",
-        "Panaskan minyak secukupnya, tumis bumbu hingga harum.",
-        "Masukkan bahan utama, masak hingga matang merata dan bumbu meresap.",
-        "Koreksi rasa, angkat, dan sajikan hangat untuk pelanggan.",
-      ]);
+      setLocalSteps(
+        normalizeLangkahMasak([
+          "Siapkan bahan sesuai komposisi resep dan cuci bersih.",
+          "Panaskan minyak secukupnya, tumis bumbu hingga harum.",
+          "Masukkan bahan utama, masak hingga matang merata dan bumbu meresap.",
+          "Koreksi rasa, angkat, dan sajikan hangat untuk pelanggan.",
+        ])
+      );
       onNotifySuccess("Panduan memasak demo berhasil dibuat.");
       return;
     }
@@ -177,7 +172,7 @@ export function MenuAiDetailPanel({
     setGeneratingSteps(true);
     try {
       const res = await agentApi.generateLangkahMasak(menu.id);
-      const nextSteps = normalizeSteps(
+      const nextSteps = normalizeLangkahMasak(
         res.langkahMasak ?? res.menu?.langkahMasak
       );
       const nextDesk = res.deskripsi ?? res.menu?.deskripsi ?? "";
@@ -365,9 +360,30 @@ export function MenuAiDetailPanel({
             </p>
           )}
           {localSteps.length > 0 && (
-            <ol className="list-decimal space-y-1 pl-4 text-[12px] leading-relaxed text-mint-ink">
+            <ol className="flex flex-col gap-2 text-[12px] leading-relaxed text-mint-ink">
               {localSteps.map((step, idx) => (
-                <li key={idx}>{step}</li>
+                <li
+                  key={`${step.langkahKe}-${idx}`}
+                  className="rounded-[10px] bg-mint-subtle p-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="font-bold text-mint-ink">
+                      {step.langkahKe}.{" "}
+                      {step.judul ?? `Langkah ${step.langkahKe}`}
+                    </span>
+                    {step.durasiMenit ? (
+                      <span className="rounded-full bg-mint-card px-2 py-0.5 text-[10px] font-semibold text-mint-muted">
+                        ~{step.durasiMenit} mnt
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 text-mint-ink">{step.instruksi}</p>
+                  {step.tips && (
+                    <p className="mt-0.5 text-[11px] text-mint-muted">
+                      Tips: {step.tips}
+                    </p>
+                  )}
+                </li>
               ))}
             </ol>
           )}

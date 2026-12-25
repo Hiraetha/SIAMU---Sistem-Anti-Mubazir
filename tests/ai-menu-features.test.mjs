@@ -112,3 +112,20 @@ test("EvaluasiPage and kontrak-evaluasi support kandidat-agent, sourceAgentRunId
   assert.match(evalPageSrc, /sourceAgentRunId/);
   assert.match(evalPageSrc, /catatanPemilik/);
 });
+
+test("Structured langkahMasak objects and live toolCalls (namaTool/durasiMs) render cleanly without [object Object]", () => {
+  const langkahHelperSrc = fs.readFileSync(
+    path.join(root, "src", "lib", "langkahMasak.ts"),
+    "utf8"
+  );
+  assert.match(langkahHelperSrc, /export function normalizeLangkahMasak/);
+  assert.match(langkahHelperSrc, /export function toLangkahMasakPayload/);
+  assert.match(langkahHelperSrc, /obj\.instruksi/);
+  assert.match(langkahHelperSrc, /obj\.judul/);
+  assert.match(langkahHelperSrc, /obj\.durasiMenit/);
+  assert.match(agentModalSrc, /normalizeLangkahMasak/);
+  assert.match(agentModalSrc, /toLangkahMasakPayload/);
+  assert.match(agentModalSrc, /tc\.namaTool/);
+  assert.match(agentModalSrc, /tc\.durasiMs/);
+  assert.match(menuAiPanelSrc, /normalizeLangkahMasak/);
+});

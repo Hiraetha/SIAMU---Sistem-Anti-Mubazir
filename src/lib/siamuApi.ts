@@ -12,6 +12,7 @@ import {
   type Evaluasi,
   type EvaluasiAktifResponse,
   type JawabRequest,
+  type KandidatAgentEvaluasi,
   type KejadianStream,
   type MulaiEvaluasiRequest,
   type MulaiEvaluasiResponse,
@@ -252,6 +253,16 @@ export interface DashboardMenuItemDto {
   skor?: number;
 }
 
+export interface AgentHppPerencanaanDto {
+  hppPerPorsiRp?: number | null;
+  totalModalRp?: number | null;
+  saranHargaJualRp?: number | null;
+  marginPct?: number | null;
+  marginDapatDihitung?: boolean;
+  peringatan?: string | null;
+  alasan?: string | null;
+}
+
 export interface AgentRunDto {
   id: string;
   tanggal?: string;
@@ -261,6 +272,14 @@ export interface AgentRunDto {
   status?: string;
   ringkasan?: string;
   approvalIds?: string[];
+  sesiPertanyaanAktif?: SesiPertanyaan | null;
+  hppPerencanaan?: AgentHppPerencanaanDto | null;
+  drafResep?: GeneratedResepDraft | null;
+  fotoReferensi?:
+    | string
+    | { url?: string; fotoUrl?: string; caption?: string }
+    | null;
+  siapEvaluasi?: boolean;
   toolCalls?: Array<{
     name?: string;
     tool?: string;
@@ -271,6 +290,13 @@ export interface AgentRunDto {
   }>;
   createdAt?: string;
   finishedAt?: string | null;
+}
+
+export interface TerapkanAgentRunResponse {
+  siapEvaluasi?: boolean;
+  menuHarianId?: string;
+  message?: string;
+  [key: string]: unknown;
 }
 
 export interface DashboardSummaryDto {
@@ -1041,6 +1067,34 @@ export const agentApi = {
       body: JSON.stringify({}),
     }),
 
+  jawabRun: (
+    id: string,
+    payload: JawabRequest,
+    idempotencyKey?: string
+  ) =>
+    apiFetch<AgentRunDto>(`/agent/run/${id}/jawab`, {
+      method: "POST",
+      idempotent: true,
+      idempotencyKey,
+      body: JSON.stringify(payload),
+    }),
+
+  terapkanRun: (
+    id: string,
+    payload?: {
+      tanggal?: string;
+      targetPorsi?: number;
+      hargaJualRp?: number;
+    },
+    idempotencyKey?: string
+  ) =>
+    apiFetch<TerapkanAgentRunResponse>(`/agent/run/${id}/terapkan`, {
+      method: "POST",
+      idempotent: true,
+      idempotencyKey,
+      body: JSON.stringify(payload ?? {}),
+    }),
+
   ekstrakNota: (payload: {
     rawText: string;
     supplierId?: string;
@@ -1165,6 +1219,12 @@ export const evaluasiApi = {
 
   getAktif: () =>
     apiFetch<EvaluasiAktifResponse>(EVALUASI_ENDPOINTS.aktif),
+
+  listKandidatAgent: () =>
+    apiFetch<
+      | { items?: KandidatAgentEvaluasi[]; kandidat?: KandidatAgentEvaluasi[] }
+      | KandidatAgentEvaluasi[]
+    >(EVALUASI_ENDPOINTS.kandidatAgent),
 
   getDetail: (id: string) =>
     apiFetch<Evaluasi>(EVALUASI_ENDPOINTS.detail(id)),

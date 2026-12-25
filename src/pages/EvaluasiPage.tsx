@@ -113,6 +113,7 @@ export function EvaluasiPage() {
   const {
     evaluasi,
     sesiAktif,
+    kandidatAgent,
     isSimulasi,
     isLoadingInitial,
     initialError,
@@ -136,6 +137,8 @@ export function EvaluasiPage() {
   const [pemicu, setPemicu] = useState<"MANUAL" | "AKHIR_HARI" | "SETELAH_NOTA">(
     "AKHIR_HARI"
   );
+  const [sourceAgentRunId, setSourceAgentRunId] = useState("");
+  const [catatanPemilik, setCatatanPemilik] = useState("");
 
   const [answers, setAnswers] = useState<Record<string, DrafJawabanItem>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -261,6 +264,8 @@ export function EvaluasiPage() {
         pemicu,
         tipeHari,
         modeDemo: forceSimulasi || !isAuthenticated ? true : undefined,
+        sourceAgentRunId: sourceAgentRunId || undefined,
+        catatanPemilik: catatanPemilik.trim() || undefined,
         forceSimulasi,
       });
       setActionNotice(
@@ -592,6 +597,60 @@ export function EvaluasiPage() {
                   Coba Simulasi
                 </button>
               )}
+            </div>
+
+            {/* Kandidat Rencana Agen AI & Catatan Pemilik (Opsional) */}
+            <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-6">
+              <label
+                htmlFor="eval-kandidat-agent"
+                className="text-[12px] font-semibold text-mint-muted"
+              >
+                Rencana Menu dari Agen AI (Opsional)
+              </label>
+              <select
+                id="eval-kandidat-agent"
+                value={sourceAgentRunId}
+                onChange={(e) => setSourceAgentRunId(e.target.value)}
+                className="h-[44px] rounded-[14px] border border-mint-outline bg-mint-subtle px-3 text-[13px] font-medium text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+              >
+                <option value="">
+                  {kandidatAgent.length > 0
+                    ? `Pilih rencana Agen AI (${kandidatAgent.length} siap dievaluasi)`
+                    : "Semua menu harian aktif (belum ada kandidat Agen AI)"}
+                </option>
+                {kandidatAgent.map((k, idx) => {
+                  const runId = k.agentRunId ?? k.id ?? `kandidat-${idx}`;
+                  const label = [
+                    k.namaMenu || k.ringkasan?.slice(0, 48) || `Rencana #${idx + 1}`,
+                    k.tanggal ? `(${k.tanggal.slice(0, 10)})` : "",
+                    k.targetPorsi ? `· ${k.targetPorsi} porsi` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ");
+                  return (
+                    <option key={runId} value={runId}>
+                      {label}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-6">
+              <label
+                htmlFor="eval-catatan-pemilik"
+                className="text-[12px] font-semibold text-mint-muted"
+              >
+                Catatan / Keluhan Pemilik (Opsional)
+              </label>
+              <input
+                id="eval-catatan-pemilik"
+                type="text"
+                value={catatanPemilik}
+                onChange={(e) => setCatatanPemilik(e.target.value)}
+                placeholder='Contoh: "laku cuma 18 porsi" atau "jam 11 sudah habis, harga kemurahan"'
+                className="h-[44px] rounded-[14px] border border-mint-outline bg-mint-subtle px-3 text-[13px] text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+              />
             </div>
           </form>
         </section>

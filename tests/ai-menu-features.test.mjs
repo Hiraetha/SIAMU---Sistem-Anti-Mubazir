@@ -65,3 +65,50 @@ test("Feature 4: Riset Pasar / Tren Resep via Web Browsing endpoint and UI", () 
   assert.match(agentModalSrc, /Jalankan Riset Web/);
   assert.match(agentModalSrc, /agentApi\.risetWeb/);
 });
+
+test("AgentRunnerModal supports Tanya Pemilik (QuestionCard reuse), HPP/Foto output, and Terima & Terapkan Rencana", () => {
+  assert.match(siamuApiSrc, /\/agent\/run\/\$\{id\}\/jawab/);
+  assert.match(siamuApiSrc, /\/agent\/run\/\$\{id\}\/terapkan/);
+  assert.match(agentModalSrc, /QuestionCard/);
+  assert.match(agentModalSrc, /menunggu_jawaban/);
+  assert.match(agentModalSrc, /sesiPertanyaanAktif/);
+  assert.match(agentModalSrc, /agentApi\.jawabRun/);
+  assert.match(agentModalSrc, /hppPerencanaan/);
+  assert.match(agentModalSrc, /marginDapatDihitung/);
+  assert.match(agentModalSrc, /drafResep/);
+  assert.match(agentModalSrc, /fotoReferensi/);
+  assert.match(agentModalSrc, /Terima & Terapkan Rencana/);
+  assert.match(agentModalSrc, /agentApi\.terapkanRun/);
+});
+
+test("EvaluasiPage and kontrak-evaluasi support kandidat-agent, sourceAgentRunId, catatanPemilik, and 5 new KodePertanyaan", () => {
+  const kontrakSrc = fs.readFileSync(
+    path.join(root, "src", "lib", "contracts", "kontrak-evaluasi.ts"),
+    "utf8"
+  );
+  const evalPageSrc = fs.readFileSync(
+    path.join(root, "src", "pages", "EvaluasiPage.tsx"),
+    "utf8"
+  );
+  const useEvalSrc = fs.readFileSync(
+    path.join(root, "src", "hooks", "useEvaluasi.ts"),
+    "utf8"
+  );
+
+  for (const kode of [
+    "FOKUS_MENU",
+    "MODAL_PER_PORSI",
+    "BAHAN_UTAMA",
+    "TARGET_MARGIN",
+    "HARGA_BAHAN_BELI",
+  ]) {
+    assert.ok(
+      kontrakSrc.includes(`"${kode}"`),
+      `Expected kontrak-evaluasi.ts to include KodePertanyaan ${kode}`
+    );
+  }
+  assert.match(kontrakSrc, /\/api\/v1\/evaluasi\/kandidat-agent/);
+  assert.match(useEvalSrc, /listKandidatAgent/);
+  assert.match(evalPageSrc, /sourceAgentRunId/);
+  assert.match(evalPageSrc, /catatanPemilik/);
+});

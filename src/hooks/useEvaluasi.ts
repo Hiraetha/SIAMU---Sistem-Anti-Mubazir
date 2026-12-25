@@ -15,6 +15,7 @@ import {
   type DrafJawabanItem,
   type Evaluasi,
   type JawabanItem,
+  type KandidatAgentEvaluasi,
   type KejadianStream,
   type MulaiEvaluasiRequest,
   type SesiPertanyaan,
@@ -124,6 +125,22 @@ export function useEvaluasi() {
     queryFn: evaluasiApi.getAktif,
     enabled: isAuthenticated && !simState,
   });
+
+  // 1b. Daftar kandidat rencana menu dari log Agen AI (GET /api/v1/evaluasi/kandidat-agent)
+  const kandidatAgentQuery = useQuery({
+    queryKey: [...evaluasiQueryKeys.all, "kandidat-agent"] as const,
+    queryFn: evaluasiApi.listKandidatAgent,
+    enabled: isAuthenticated,
+  });
+
+  const kandidatAgent: KandidatAgentEvaluasi[] = useMemo(() => {
+    const raw = kandidatAgentQuery.data;
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw;
+    if (Array.isArray(raw.items)) return raw.items;
+    if (Array.isArray(raw.kandidat)) return raw.kandidat;
+    return [];
+  }, [kandidatAgentQuery.data]);
 
   const liveEvaluasiId =
     trackedEvaluasiId ?? aktifQuery.data?.evaluasi?.id ?? null;
@@ -530,6 +547,8 @@ export function useEvaluasi() {
   return {
     evaluasi: activeEvaluasi,
     sesiAktif: activeSesi,
+    kandidatAgent,
+    isLoadingKandidat: isAuthenticated && kandidatAgentQuery.isLoading,
     isSimulasi,
     isLoadingInitial:
       isAuthenticated && !simState && (aktifQuery.isLoading || detailQuery.isLoading),

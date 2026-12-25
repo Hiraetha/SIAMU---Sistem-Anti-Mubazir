@@ -28,7 +28,12 @@ export type KodePertanyaan =
   | "KENDALA_TAMBAH"
   | "TARGET_PORSI"
   | "TAKARAN_BAHAN"
-  | "CATATAN";
+  | "CATATAN"
+  | "FOKUS_MENU"
+  | "MODAL_PER_PORSI"
+  | "BAHAN_UTAMA"
+  | "TARGET_MARGIN"
+  | "HARGA_BAHAN_BELI";
 
 export type PeranPenjawab = "SEMUA" | "PEMILIK";
 
@@ -178,11 +183,25 @@ export interface EvaluasiAktifResponse {
   waktuServer: string;
 }
 
+export interface KandidatAgentEvaluasi {
+  id?: string;
+  agentRunId?: string;
+  tanggal?: string;
+  namaMenu?: string;
+  ringkasan?: string;
+  targetPorsi?: number;
+  hargaJualRp?: number;
+  siapEvaluasi?: boolean;
+  createdAt?: string;
+}
+
 export interface MulaiEvaluasiRequest {
   tanggal: string;
   pemicu: "MANUAL" | "AKHIR_HARI" | "SETELAH_NOTA";
   tipeHari?: "KERJA" | "AKHIR_PEKAN" | "LIBUR";
   modeDemo?: boolean;
+  sourceAgentRunId?: string;
+  catatanPemilik?: string;
 }
 
 export interface MulaiEvaluasiResponse {
@@ -206,6 +225,7 @@ export type KejadianStream = KejadianRun | KejadianEvaluasi;
 export const EVALUASI_ENDPOINTS = {
   mulai: "/api/v1/evaluasi",
   aktif: "/api/v1/evaluasi/aktif",
+  kandidatAgent: "/api/v1/evaluasi/kandidat-agent",
   detail: (id: string) => `/api/v1/evaluasi/${id}`,
   stream: (runId: string) => `/api/v1/agen/run/${runId}/events`,
   sesi: (sesiId: string) => `/api/v1/evaluasi/sesi/${sesiId}`,

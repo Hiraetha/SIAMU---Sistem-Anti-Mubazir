@@ -8,6 +8,7 @@ import {
   Cpu,
   FloppyDisk,
   Globe,
+  PaperPlaneTilt,
   Play,
   Sparkle,
   StopCircle,
@@ -16,14 +17,20 @@ import {
 } from "@phosphor-icons/react";
 import { useAuth } from "../context/AuthContext";
 import { useWarung } from "../context/WarungContext";
-import { ApiError, getFriendlyErrorMessage } from "../lib/apiClient";
+import {
+  ApiError,
+  apiFetchBlob,
+  getFriendlyErrorMessage,
+} from "../lib/apiClient";
 import {
   agentApi,
   menuApi,
   type AgentMode,
   type AgentRunDto,
   type BaseUnit,
+  type DrafJawabanItem,
   type GenerateResepResponse,
+  type JawabanItem,
   type ResepItemDto,
   type RisetSumberDto,
   type RisetWebFokus,
@@ -31,6 +38,7 @@ import {
 } from "../lib/siamuApi";
 import { getTodayJakartaIso } from "../lib/siamuAdapters";
 import { formatRupiah } from "../data/warungSeed";
+import { QuestionCard } from "./evaluasi/QuestionRegistry";
 
 interface AgentRunnerModalProps {
   open: boolean;
@@ -111,6 +119,13 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
   const [demoRuns, setDemoRuns] = useState<AgentRunDto[]>([]);
   const [selectedRun, setSelectedRun] = useState<AgentRunDto | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [agentAnswers, setAgentAnswers] = useState<
+    Record<string, DrafJawabanItem>
+  >({});
+  const [submittingAnswers, setSubmittingAnswers] = useState(false);
+  const [applyingPlan, setApplyingPlan] = useState(false);
+  const [planSiapEvaluasi, setPlanSiapEvaluasi] = useState(false);
+  const [fotoRefBlobUrl, setFotoRefBlobUrl] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
 
@@ -122,6 +137,72 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+
+  // Recovery sesiPertanyaanAktif ketika modal dibuka ulang
+  useEffect(() => {
+    if (!open || !isAuthenticated || selectedRun) return;
+    const pending = liveAgentRuns.find(
+      (r) => r.status === "menunggu_jawaban"
+    );
+    if (!pending) return;
+    setLoadingDetail(true);
+    agentApi
+      .getRun(pending.id)
+      .then((detail) => {
+        setSelectedRun(detail);
+      })
+      .catch(() => {
+        // Silent recovery fallback
+      })
+      .finally(() => setLoadingDetail(false));
+  }, [open, isAuthenticated, liveAgentRuns, selectedRun]);
+
+  // Sinkronkan jawaban awal dari sesiPertanyaanAktif & reset status terapkan
+  useEffect(() => {
+    setPlanSiapEvaluasi(Boolean(selectedRun?.siapEvaluasi));
+    const sesi = selectedRun?.sesiPertanyaanAktif;
+    if (!sesi) {
+      setAgentAnswers({});
+      return;
+    }
+    const initial: Record<string, DrafJawabanItem> = {};
+    for (const p of sesi.pertanyaan ?? []) {
+      if (sesi.draf && sesi.draf[p.id]) {
+        initial[p.id] = sesi.draf[p.id];
+      }
+    }
+    setAgentAnswers(initial);
+  }, [selectedRun]);
+
+  // Muat fotoReferensi (jika path storage terproteksi JWT, fetch via apiFetchBlob)
+  useEffect(() => {
+    const raw = selectedRun?.fotoReferensi;
+    const rawUrl =
+      typeof raw === "string" ? raw : (raw?.fotoUrl ?? raw?.url ?? null);
+    if (!rawUrl) {
+      setFotoRefBlobUrl(null);
+      return;
+    }
+    if (/^https?:\/\//i.test(rawUrl) && !rawUrl.includes("/storage/")) {
+      setFotoRefBlobUrl(rawUrl);
+      return;
+    }
+    let cancelled = false;
+    let created: string | null = null;
+    apiFetchBlob(rawUrl)
+      .then((blob) => {
+        if (cancelled) return;
+        created = URL.createObjectURL(blob);
+        setFotoRefBlobUrl(created);
+      })
+      .catch(() => {
+        if (!cancelled) setFotoRefBlobUrl(null);
+      });
+    return () => {
+      cancelled = true;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [selectedRun?.fotoReferensi]);
 
   const handleRunAgent = async (e: FormEvent) => {
     e.preventDefault();
@@ -210,7 +291,9 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
         : created;
       setSelectedRun(detail);
       setStatusMsg(
-        "Agen AI selesai dijalankan. Periksa antrean 3 Gerbang Approval untuk meninjau draf yang dibuat."
+        detail.status === "menunggu_jawaban" && detail.sesiPertanyaanAktif
+          ? "Agen membutuhkan konfirmasi singkat Anda. Jawab pertanyaan di sebelah kanan untuk melanjutkan."
+          : "Agen AI selesai dijalankan. Tinjau ringkasan HPP, draf resep, atau terapkan rencana ke Menu Harian."
       );
       await syncFromBackend();
     } catch (err) {
@@ -246,6 +329,88 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
       await syncFromBackend();
     } catch (err) {
       setErrorMsg(getFriendlyErrorMessage(err));
+    }
+  };
+
+  const handleSubmitAgentAnswers = async (e: FormEvent) => {
+    e.preventDefault();
+    const sesi = selectedRun?.sesiPertanyaanAktif;
+    if (!selectedRun || !sesi) return;
+
+    setErrorMsg("");
+    setStatusMsg("");
+    setSubmittingAnswers(true);
+
+    const jawaban: JawabanItem[] = sesi.pertanyaan.map((p) => {
+      const entry = agentAnswers[p.id];
+      if (!entry) return { pertanyaanId: p.id, status: "LEWATI" };
+      if (entry.status === "DIJAWAB") {
+        return { pertanyaanId: p.id, status: "DIJAWAB", nilai: entry.nilai };
+      }
+      return { pertanyaanId: p.id, status: entry.status };
+    });
+
+    try {
+      const updated = await agentApi.jawabRun(selectedRun.id, {
+        versi: sesi.versi,
+        jawaban,
+      });
+      const detail = updated.id
+        ? await agentApi.getRun(updated.id).catch(() => updated)
+        : updated;
+      setSelectedRun(detail);
+      setStatusMsg(
+        detail.status === "menunggu_jawaban" && detail.sesiPertanyaanAktif
+          ? "Jawaban tersimpan. Silakan lengkapi ronde pertanyaan berikutnya."
+          : "Jawaban terkirim dan agen selesai menyusun rencana."
+      );
+      await syncFromBackend();
+    } catch (err) {
+      setErrorMsg(getFriendlyErrorMessage(err));
+    } finally {
+      setSubmittingAnswers(false);
+    }
+  };
+
+  const handleTerapkanRencana = async () => {
+    if (!selectedRun) return;
+    setErrorMsg("");
+    setStatusMsg("");
+
+    if (!isAuthenticated || selectedRun.id.startsWith("demo-run-")) {
+      setPlanSiapEvaluasi(true);
+      setStatusMsg(
+        "Mode Demo: rencana ditandai siap dievaluasi. Buka halaman Evaluasi Harian untuk mencoba."
+      );
+      return;
+    }
+
+    if (!isOwner) {
+      setErrorMsg("Menerapkan rencana ke Menu Harian khusus untuk Pemilik.");
+      return;
+    }
+
+    setApplyingPlan(true);
+    try {
+      const res = await agentApi.terapkanRun(selectedRun.id, {
+        tanggal: selectedRun.tanggal || tanggal,
+        targetPorsi: selectedRun.targetPorsi || Number(targetPorsi) || undefined,
+        hargaJualRp:
+          selectedRun.hppPerencanaan?.saranHargaJualRp ?? undefined,
+      });
+      const siap = Boolean(res.siapEvaluasi ?? true);
+      setPlanSiapEvaluasi(siap);
+      setSelectedRun((prev) =>
+        prev ? { ...prev, siapEvaluasi: siap } : prev
+      );
+      await syncFromBackend();
+      setStatusMsg(
+        "Rencana diterima & diterapkan ke Menu Harian. Menu kini siap dievaluasi di halaman Evaluasi Harian."
+      );
+    } catch (err) {
+      setErrorMsg(getFriendlyErrorMessage(err));
+    } finally {
+      setApplyingPlan(false);
     }
   };
 
@@ -769,6 +934,241 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                     {selectedRun.ringkasan}
                   </p>
                 )}
+
+                {/* Alur Tanya Pemilik (reuse QuestionCard dari Evaluasi) */}
+                {selectedRun.status === "menunggu_jawaban" &&
+                  selectedRun.sesiPertanyaanAktif && (
+                    <form
+                      onSubmit={handleSubmitAgentAnswers}
+                      className="flex flex-col gap-3 rounded-[14px] border border-mint-ink bg-mint-canvas p-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-display text-[14px] font-bold text-mint-ink">
+                          Pertanyaan Agen (Ronde{" "}
+                          {selectedRun.sesiPertanyaanAktif.ronde}/
+                          {selectedRun.sesiPertanyaanAktif.maksRonde})
+                        </span>
+                        <span className="rounded-full bg-spring-mint px-2 py-0.5 text-[10px] font-bold text-mint-ink">
+                          {selectedRun.sesiPertanyaanAktif.pertanyaan.length}{" "}
+                          pertanyaan
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col gap-2.5">
+                        {selectedRun.sesiPertanyaanAktif.pertanyaan.map(
+                          (pertanyaan, idx) => (
+                            <QuestionCard
+                              key={pertanyaan.id}
+                              pertanyaan={pertanyaan}
+                              index={idx}
+                              answer={agentAnswers[pertanyaan.id]}
+                              isOwner={isOwner}
+                              isDemoMode={!isAuthenticated}
+                              onAnswerChange={(next) =>
+                                setAgentAnswers((prev) => ({
+                                  ...prev,
+                                  [pertanyaan.id]: next,
+                                }))
+                              }
+                            />
+                          )
+                        )}
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={submittingAnswers}
+                        className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-50"
+                      >
+                        {submittingAnswers ? (
+                          <CircleNotch
+                            size={15}
+                            weight="bold"
+                            aria-hidden="true"
+                            className="animate-spin"
+                          />
+                        ) : (
+                          <PaperPlaneTilt
+                            size={15}
+                            weight="bold"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>
+                          {submittingAnswers
+                            ? "Mengirim Jawaban..."
+                            : "Kirim Jawaban ke Agen"}
+                        </span>
+                      </button>
+                    </form>
+                  )}
+
+                {/* Output HPP Perencanaan */}
+                {selectedRun.hppPerencanaan && (
+                  <div className="flex flex-col gap-2 rounded-[12px] border border-mint-outline bg-mint-subtle p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-mint-ink">
+                        HPP &amp; Margin Perencanaan
+                      </span>
+                      {selectedRun.hppPerencanaan.marginDapatDihitung ===
+                        false && (
+                        <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          Margin belum dapat dihitung
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="rounded-[10px] bg-mint-card p-2">
+                        <span className="block text-[10px] text-mint-muted">
+                          HPP / Porsi
+                        </span>
+                        <strong className="text-[13px] tabular-nums text-mint-ink">
+                          {selectedRun.hppPerencanaan.hppPerPorsiRp != null
+                            ? formatRupiah(
+                                selectedRun.hppPerencanaan.hppPerPorsiRp
+                              )
+                            : "-"}
+                        </strong>
+                      </div>
+                      <div className="rounded-[10px] bg-mint-card p-2">
+                        <span className="block text-[10px] text-mint-muted">
+                          Total Modal
+                        </span>
+                        <strong className="text-[13px] tabular-nums text-mint-ink">
+                          {selectedRun.hppPerencanaan.totalModalRp != null
+                            ? formatRupiah(
+                                selectedRun.hppPerencanaan.totalModalRp
+                              )
+                            : "-"}
+                        </strong>
+                      </div>
+                      <div className="rounded-[10px] border border-mint-ink bg-spring-mint/60 p-2">
+                        <span className="block text-[10px] text-mint-ink">
+                          Saran Harga Jual
+                        </span>
+                        <strong className="text-[13px] tabular-nums text-mint-ink">
+                          {selectedRun.hppPerencanaan.saranHargaJualRp != null
+                            ? formatRupiah(
+                                selectedRun.hppPerencanaan.saranHargaJualRp
+                              )
+                            : "-"}
+                        </strong>
+                      </div>
+                      <div className="rounded-[10px] bg-mint-card p-2">
+                        <span className="block text-[10px] text-mint-muted">
+                          Estimasi Margin
+                        </span>
+                        <strong className="text-[13px] tabular-nums text-mint-ink">
+                          {selectedRun.hppPerencanaan.marginDapatDihitung ===
+                          false
+                            ? "Belum terhitung"
+                            : selectedRun.hppPerencanaan.marginPct != null
+                              ? `${selectedRun.hppPerencanaan.marginPct}%`
+                              : "-"}
+                        </strong>
+                      </div>
+                    </div>
+                    {(selectedRun.hppPerencanaan.peringatan ||
+                      selectedRun.hppPerencanaan.alasan) && (
+                      <p className="text-[11px] text-amber-800">
+                        {selectedRun.hppPerencanaan.peringatan ??
+                          selectedRun.hppPerencanaan.alasan}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Output Draf Resep & Foto Referensi */}
+                {(selectedRun.drafResep || fotoRefBlobUrl) && (
+                  <div className="flex flex-col gap-2 rounded-[12px] border border-mint-outline bg-mint-subtle p-3">
+                    <div className="flex items-start gap-3">
+                      {fotoRefBlobUrl && (
+                        <img
+                          src={fotoRefBlobUrl}
+                          alt="Foto referensi menu agen"
+                          className="h-16 w-16 shrink-0 rounded-[10px] border border-mint-outline object-cover"
+                        />
+                      )}
+                      {selectedRun.drafResep && (
+                        <div className="min-w-0 flex-1">
+                          <div className="font-display text-[14px] font-bold text-mint-ink">
+                            {selectedRun.drafResep.namaMenu}
+                          </div>
+                          {selectedRun.drafResep.deskripsi && (
+                            <p className="mt-0.5 text-[11px] text-mint-muted">
+                              {selectedRun.drafResep.deskripsi}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    {selectedRun.drafResep?.langkahMasak &&
+                      normalizeLangkahList(selectedRun.drafResep.langkahMasak)
+                        .length > 0 && (
+                        <ol className="list-decimal space-y-0.5 pl-4 text-[11px] text-mint-ink">
+                          {normalizeLangkahList(
+                            selectedRun.drafResep.langkahMasak
+                          )
+                            .slice(0, 4)
+                            .map((s, i) => (
+                              <li key={i}>{s}</li>
+                            ))}
+                        </ol>
+                      )}
+                  </div>
+                )}
+
+                {/* Tombol Terima & Terapkan Rencana */}
+                {selectedRun.status !== "menunggu_jawaban" &&
+                  selectedRun.status !== "running" && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mint-outline pt-2.5">
+                      <button
+                        type="button"
+                        disabled={
+                          applyingPlan ||
+                          planSiapEvaluasi ||
+                          (isAuthenticated && !isOwner)
+                        }
+                        onClick={() => void handleTerapkanRencana()}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-bold text-mint-ink hover:bg-spring-mint-hover disabled:opacity-55"
+                      >
+                        {applyingPlan ? (
+                          <CircleNotch
+                            size={14}
+                            weight="bold"
+                            aria-hidden="true"
+                            className="animate-spin"
+                          />
+                        ) : (
+                          <CheckCircle
+                            size={14}
+                            weight="bold"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>
+                          {planSiapEvaluasi
+                            ? "Rencana Diterapkan · Siap Evaluasi"
+                            : "Terima & Terapkan Rencana"}
+                        </span>
+                      </button>
+
+                      {planSiapEvaluasi && (
+                        <Link
+                          to="/evaluasi"
+                          onClick={onClose}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-mint-ink px-3.5 text-[11px] font-semibold text-mint-on-dark"
+                        >
+                          <span>Buka Evaluasi Harian</span>
+                          <ArrowSquareOut
+                            size={12}
+                            weight="bold"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      )}
+                    </div>
+                  )}
 
                 {selectedRun.approvalIds &&
                   selectedRun.approvalIds.length > 0 && (

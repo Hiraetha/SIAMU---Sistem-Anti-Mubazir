@@ -1220,6 +1220,11 @@ export const evaluasiApi = {
   getAktif: () =>
     apiFetch<EvaluasiAktifResponse>(EVALUASI_ENDPOINTS.aktif),
 
+  list: () =>
+    apiFetch<{ items?: Evaluasi[]; data?: Evaluasi[] } | Evaluasi[]>(
+      EVALUASI_ENDPOINTS.mulai
+    ),
+
   listKandidatAgent: () =>
     apiFetch<
       | { items?: KandidatAgentEvaluasi[]; kandidat?: KandidatAgentEvaluasi[] }

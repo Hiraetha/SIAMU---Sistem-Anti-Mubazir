@@ -148,7 +148,23 @@ export function useEvaluasi() {
     enabled: isAuthenticated && !simState,
   });
 
-  // 1b. Daftar kandidat rencana menu dari log Agen AI (GET /api/v1/evaluasi/kandidat-agent)
+  // 1b. Daftar riwayat evaluasi (GET /api/v1/evaluasi)
+  const riwayatQuery = useQuery({
+    queryKey: [...evaluasiQueryKeys.all, "list"] as const,
+    queryFn: evaluasiApi.list,
+    enabled: isAuthenticated,
+  });
+
+  const riwayatEvaluasi: Evaluasi[] = useMemo(() => {
+    const raw = riwayatQuery.data;
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw;
+    if (Array.isArray(raw.items)) return raw.items;
+    if (Array.isArray(raw.data)) return raw.data;
+    return [];
+  }, [riwayatQuery.data]);
+
+  // 1c. Daftar kandidat rencana menu dari log Agen AI (GET /api/v1/evaluasi/kandidat-agent)
   const kandidatAgentQuery = useQuery({
     queryKey: [...evaluasiQueryKeys.all, "kandidat-agent"] as const,
     queryFn: evaluasiApi.listKandidatAgent,
@@ -164,6 +180,10 @@ export function useEvaluasi() {
     return [];
   }, [kandidatAgentQuery.data]);
 
+  const [selectedEvaluasiId, setSelectedEvaluasiId] = useState<string | null>(
+    null
+  );
+
   // Simpan ID evaluasi aktif agar saat status berubah menjadi SELESAI (dan /aktif jadi null),
   // hasil evaluasi tetap tampil melalui GET /api/v1/evaluasi/:id
   useEffect(() => {
@@ -175,7 +195,11 @@ export function useEvaluasi() {
   }, [aktifQuery.data?.evaluasi?.id]);
 
   const liveEvaluasiId =
-    aktifQuery.data?.evaluasi?.id ?? trackedEvaluasiId ?? null;
+    selectedEvaluasiId ??
+    aktifQuery.data?.evaluasi?.id ??
+    trackedEvaluasiId ??
+    riwayatEvaluasi[0]?.id ??
+    null;
 
   const detailQuery = useQuery({
     queryKey: evaluasiQueryKeys.detail(liveEvaluasiId ?? ""),
@@ -600,9 +624,18 @@ export function useEvaluasi() {
   const isSimulasi = Boolean(simState || activeEvaluasi?.simulasi);
   const logs = simState ? simState.logs : liveLogs;
 
+  const selectEvaluasiById = useCallback((id: string) => {
+    setSimState(null);
+    setSelectedEvaluasiId(id);
+    setTrackedEvaluasiId(id);
+    saveStoredEvaluasiId(id);
+  }, []);
+
   return {
     evaluasi: activeEvaluasi,
     sesiAktif: activeSesi,
+    riwayatEvaluasi,
+    selectEvaluasiById,
     kandidatAgent,
     isLoadingKandidat: isAuthenticated && kandidatAgentQuery.isLoading,
     isSimulasi,

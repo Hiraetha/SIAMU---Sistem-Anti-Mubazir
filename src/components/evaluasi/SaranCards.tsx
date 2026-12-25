@@ -103,10 +103,16 @@ export function SaranCards({
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       {saranList.map((saran) => {
         const isHarga = saran.jenis === "HARGA";
-        const delta = saran.nilaiBaru - saran.nilaiLama;
+        const nilaiLama = Number(saran.nilaiLama) || 0;
+        const nilaiBaru = Number(saran.nilaiBaru) || 0;
+        const delta = nilaiBaru - nilaiLama;
         const deltaPrefix = delta > 0 ? "+" : "";
         const statusInfo = getStatusBadge(saran.status);
         const isBusy = busySaranId === saran.id;
+        const dasarList = Array.isArray(saran.dasar) ? saran.dasar : [];
+        const peringatanList = Array.isArray(saran.peringatan)
+          ? saran.peringatan
+          : [];
 
         return (
           <article
@@ -151,7 +157,7 @@ export function SaranCards({
                 </h3>
                 <div className="mt-2 flex flex-wrap items-baseline gap-2 rounded-[16px] border border-mint-outline bg-mint-subtle px-3.5 py-2.5">
                   <span className="text-[14px] font-semibold text-mint-muted line-through">
-                    {formatNilaiSaran(saran.nilaiLama, saran.satuan)}
+                    {formatNilaiSaran(nilaiLama, saran.satuan)}
                   </span>
                   <ArrowRight
                     size={14}
@@ -160,7 +166,7 @@ export function SaranCards({
                     className="text-mint-ink"
                   />
                   <span className="font-display text-[22px] font-bold text-mint-ink">
-                    {formatNilaiSaran(saran.nilaiBaru, saran.satuan)}
+                    {formatNilaiSaran(nilaiBaru, saran.satuan)}
                   </span>
                   <span className="ml-auto rounded-full bg-mint-card px-2.5 py-0.5 text-[12px] font-bold text-mint-ink">
                     {deltaPrefix}
@@ -175,13 +181,13 @@ export function SaranCards({
                 {saran.alasan}
               </p>
 
-              {saran.dasar.length > 0 && (
+              {dasarList.length > 0 && (
                 <div className="flex flex-col gap-1.5">
                   <span className="text-[12px] font-bold text-mint-muted">
                     Bukti angka deterministik
                   </span>
                   <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                    {saran.dasar.map((bukti, idx) => (
+                    {dasarList.map((bukti, idx) => (
                       <div
                         key={`${saran.id}-bukti-${idx}`}
                         className="flex items-center justify-between gap-2 rounded-[12px] border border-mint-outline bg-mint-card px-3 py-2 text-[12px]"
@@ -198,9 +204,9 @@ export function SaranCards({
                 </div>
               )}
 
-              {saran.peringatan.length > 0 && (
+              {peringatanList.length > 0 && (
                 <ul className="flex flex-col gap-1.5">
-                  {saran.peringatan.map((warn, idx) => (
+                  {peringatanList.map((warn, idx) => (
                     <li
                       key={`${saran.id}-warn-${idx}`}
                       className="flex items-start gap-2 rounded-[12px] border border-mint-outline bg-mint-canvas px-3 py-2 text-[12px] font-medium text-mint-ink"

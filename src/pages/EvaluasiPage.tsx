@@ -114,6 +114,8 @@ export function EvaluasiPage() {
   const {
     evaluasi,
     sesiAktif,
+    riwayatEvaluasi,
+    selectEvaluasiById,
     kandidatAgent,
     isSimulasi,
     isLoadingInitial,
@@ -364,6 +366,29 @@ export function EvaluasiPage() {
     if (!sesiAktif) return 0;
     return sesiAktif.pertanyaan.filter((p) => Boolean(answers[p.id])).length;
   }, [answers, sesiAktif]);
+
+  const ringkasanTeks = useMemo(() => {
+    if (!evaluasi?.ringkasan) return "";
+    return typeof evaluasi.ringkasan === "string"
+      ? evaluasi.ringkasan
+      : (evaluasi.ringkasan.teks ?? "");
+  }, [evaluasi?.ringkasan]);
+
+  const ringkasanAngka = useMemo(() => {
+    if (!evaluasi?.ringkasan || typeof evaluasi.ringkasan === "string") {
+      return [];
+    }
+    return evaluasi.ringkasan.angka ?? [];
+  }, [evaluasi?.ringkasan]);
+
+  const hasEvaluasiOutput = Boolean(
+    evaluasi &&
+      (ringkasanTeks ||
+        (evaluasi.saran?.length ?? 0) > 0 ||
+        (evaluasi.item?.length ?? 0) > 0 ||
+        evaluasi.status === "SELESAI" ||
+        evaluasi.status === "DATA_KURANG")
+  );
 
   const statusBadgeText = useMemo(() => {
     if (!evaluasi) return "Belum dimulai";
@@ -895,13 +920,65 @@ export function EvaluasiPage() {
             ) : evaluasi &&
               (evaluasi.status === "SELESAI" ||
                 evaluasi.status === "DATA_KURANG") ? (
+              null
+            ) : (
+              /* Empty State */
+              <section className="flex flex-col gap-4 rounded-[32px] border border-mint-outline bg-mint-card p-6">
+                <h2 className="font-display text-[22px] font-bold text-mint-ink">
+                  Belum ada sesi evaluasi aktif hari ini
+                </h2>
+                <p className="text-[14px] leading-relaxed text-mint-muted">
+                  Klik tombol{" "}
+                  <strong className="text-mint-ink">
+                    {isAuthenticated
+                      ? "Mulai Evaluasi Harian"
+                      : "Mulai Simulasi Evaluasi"}
+                  </strong>{" "}
+                  di atas untuk memulai tanya-jawab singkat (maksimal 2 ronde).
+                  Agen akan menanyakan menu mana yang cepat habis atau tersisa,
+                  lalu menghitung koreksi porsi dan peluang harga besok secara
+                  deterministik.
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="rounded-[18px] border border-mint-outline bg-mint-subtle p-3.5">
+                    <span className="text-[12px] font-bold text-mint-ink">
+                      1. Pertanyaan Terstruktur
+                    </span>
+                    <p className="mt-1 text-[12px] text-mint-muted">
+                      Maksimal 5 pertanyaan per ronde, selalu tersedia tombol
+                      Tidak tahu &amp; Lewati.
+                    </p>
+                  </div>
+                  <div className="rounded-[18px] border border-mint-outline bg-mint-subtle p-3.5">
+                    <span className="text-[12px] font-bold text-mint-ink">
+                      2. Koreksi Porsi Besok
+                    </span>
+                    <p className="mt-1 text-[12px] text-mint-muted">
+                      Saran kuantitas bisa langsung diterapkan atau diabaikan
+                      dengan satu ketukan.
+                    </p>
+                  </div>
+                  <div className="rounded-[18px] border border-mint-outline bg-mint-subtle p-3.5">
+                    <span className="text-[12px] font-bold text-mint-ink">
+                      3. Harga Tetap Aman (R2)
+                    </span>
+                    <p className="mt-1 text-[12px] text-mint-muted">
+                      Usulan ubah harga tidak langsung berubah, melainkan masuk
+                      Approval Center Pemilik.
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Hasil Evaluasi (Ringkasan, Saran Penyesuaian & Rincian per Menu) */}
+            {evaluasi && hasEvaluasiOutput && (
               <div className="flex flex-col gap-5">
-                {/* Summary Card */}
-                {evaluasi.ringkasan && (
+                {ringkasanTeks && (
                   <section className="rounded-[28px] border border-mint-ink bg-mint-card p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h2 className="font-display text-[22px] font-bold text-mint-ink">
-                        Ringkasan Evaluasi ({evaluasi.tanggal})
+                        Ringkasan Evaluasi ({evaluasi.tanggal?.slice(0, 10)})
                       </h2>
                       {evaluasi.simulasi && (
                         <span className="rounded-full bg-spring-mint px-3 py-0.5 text-[12px] font-bold text-mint-ink">
@@ -910,11 +987,11 @@ export function EvaluasiPage() {
                       )}
                     </div>
                     <p className="mt-2 text-[14px] leading-relaxed text-mint-ink">
-                      {evaluasi.ringkasan.teks}
+                      {ringkasanTeks}
                     </p>
-                    {(evaluasi.ringkasan.angka?.length ?? 0) > 0 && (
+                    {ringkasanAngka.length > 0 && (
                       <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                        {(evaluasi.ringkasan.angka ?? []).map((item, idx) => (
+                        {ringkasanAngka.map((item, idx) => (
                           <div
                             key={`ringkasan-${idx}`}
                             className="rounded-[16px] border border-mint-outline bg-mint-subtle px-4 py-3"
@@ -1006,59 +1083,59 @@ export function EvaluasiPage() {
                   </section>
                 )}
               </div>
-            ) : (
-              /* Empty State */
-              <section className="flex flex-col gap-4 rounded-[32px] border border-mint-outline bg-mint-card p-6">
-                <h2 className="font-display text-[22px] font-bold text-mint-ink">
-                  Belum ada sesi evaluasi aktif hari ini
-                </h2>
-                <p className="text-[14px] leading-relaxed text-mint-muted">
-                  Klik tombol{" "}
-                  <strong className="text-mint-ink">
-                    {isAuthenticated
-                      ? "Mulai Evaluasi Harian"
-                      : "Mulai Simulasi Evaluasi"}
-                  </strong>{" "}
-                  di atas untuk memulai tanya-jawab singkat (maksimal 2 ronde).
-                  Agen akan menanyakan menu mana yang cepat habis atau tersisa,
-                  lalu menghitung koreksi porsi dan peluang harga besok secara
-                  deterministik.
-                </p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="rounded-[18px] border border-mint-outline bg-mint-subtle p-3.5">
-                    <span className="text-[12px] font-bold text-mint-ink">
-                      1. Pertanyaan Terstruktur
-                    </span>
-                    <p className="mt-1 text-[12px] text-mint-muted">
-                      Maksimal 5 pertanyaan per ronde, selalu tersedia tombol
-                      Tidak tahu &amp; Lewati.
-                    </p>
-                  </div>
-                  <div className="rounded-[18px] border border-mint-outline bg-mint-subtle p-3.5">
-                    <span className="text-[12px] font-bold text-mint-ink">
-                      2. Koreksi Porsi Besok
-                    </span>
-                    <p className="mt-1 text-[12px] text-mint-muted">
-                      Saran kuantitas bisa langsung diterapkan atau diabaikan
-                      dengan satu ketukan.
-                    </p>
-                  </div>
-                  <div className="rounded-[18px] border border-mint-outline bg-mint-subtle p-3.5">
-                    <span className="text-[12px] font-bold text-mint-ink">
-                      3. Harga Tetap Aman (R2)
-                    </span>
-                    <p className="mt-1 text-[12px] text-mint-muted">
-                      Usulan ubah harga tidak langsung berubah, melainkan masuk
-                      Approval Center Pemilik.
-                    </p>
-                  </div>
-                </div>
-              </section>
             )}
           </div>
 
-          {/* Secondary Column: Live Stream Activity & Contract Guide */}
+          {/* Secondary Column: Riwayat Evaluasi, Live Stream Activity & Contract Guide */}
           <aside className="flex flex-col gap-4 lg:col-span-4">
+            {isAuthenticated && riwayatEvaluasi.length > 0 && (
+              <section className="rounded-[28px] border border-mint-outline bg-mint-card p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display text-[18px] font-bold text-mint-ink">
+                    Riwayat Evaluasi
+                  </h2>
+                  <span className="rounded-full bg-mint-subtle px-2.5 py-0.5 text-[11px] font-semibold text-mint-muted">
+                    {riwayatEvaluasi.length} hari
+                  </span>
+                </div>
+                <ul className="mt-3 flex flex-col gap-2">
+                  {riwayatEvaluasi.slice(0, 6).map((item) => {
+                    const isSelected = evaluasi?.id === item.id;
+                    const summaryText =
+                      typeof item.ringkasan === "string"
+                        ? item.ringkasan
+                        : item.ringkasan?.teks;
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => selectEvaluasiById(item.id)}
+                          className={`flex w-full flex-col gap-1 rounded-[16px] border px-3.5 py-2.5 text-left transition-colors ${
+                            isSelected
+                              ? "border-mint-ink bg-mint-canvas"
+                              : "border-mint-outline bg-mint-subtle hover:bg-mint-card"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[13px] font-bold text-mint-ink">
+                              {item.tanggal?.slice(0, 10) || item.id.slice(0, 8)}
+                            </span>
+                            <span className="rounded-full bg-mint-card px-2 py-0.5 text-[10px] font-bold text-mint-ink">
+                              {item.status}
+                            </span>
+                          </div>
+                          {summaryText && (
+                            <p className="line-clamp-2 text-[11px] text-mint-muted">
+                              {summaryText}
+                            </p>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
             <section className="rounded-[28px] border border-mint-outline bg-mint-card p-5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-[18px] font-bold text-mint-ink">

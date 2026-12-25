@@ -174,7 +174,7 @@ export interface Evaluasi {
   simulasi: boolean;
   item: ItemEvaluasi[];
   saran: SaranPenyesuaian[];
-  ringkasan?: RingkasanRun;
+  ringkasan?: RingkasanRun | string | null;
 }
 
 export interface EvaluasiAktifResponse {

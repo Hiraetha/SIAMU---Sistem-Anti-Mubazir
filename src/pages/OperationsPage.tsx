@@ -1576,9 +1576,15 @@ export function OperationsPage() {
               </section>
 
               <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-6">
-                <h2 className="font-display text-[20px] font-bold text-mint-ink">
-                  Buat &amp; Kelola Pesanan (PO Supplier)
-                </h2>
+                <div className="flex flex-col gap-0.5">
+                  <h2 className="font-display text-[20px] font-bold text-mint-ink">
+                    Buat &amp; Kelola Pesanan (PO Supplier)
+                  </h2>
+                  <p className="text-[12px] text-mint-muted">
+                    Susun draf belanja ke supplier, ajukan persetujuan Pemilik,
+                    lalu catat penerimaan barang ke stok.
+                  </p>
+                </div>
 
                 <form
                   onSubmit={handleCreatePoDraft}
@@ -1588,15 +1594,15 @@ export function OperationsPage() {
                     <div className="flex flex-col gap-1">
                       <label
                         htmlFor="po-sup"
-                        className="text-[12px] font-semibold"
+                        className="text-[12px] font-semibold text-mint-ink"
                       >
-                        Supplier
+                        Supplier Tujuan
                       </label>
                       <select
                         id="po-sup"
                         value={poSupplierId}
                         onChange={(e) => setPoSupplierId(e.target.value)}
-                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
                       >
                         <option value="">Pilih supplier</option>
                         {supplierOptions.map((s) => (
@@ -1609,15 +1615,15 @@ export function OperationsPage() {
                     <div className="flex flex-col gap-1">
                       <label
                         htmlFor="po-bahan"
-                        className="text-[12px] font-semibold"
+                        className="text-[12px] font-semibold text-mint-ink"
                       >
-                        Bahan
+                        Bahan yang Dipesan
                       </label>
                       <select
                         id="po-bahan"
                         value={poBahanId}
                         onChange={(e) => setPoBahanId(e.target.value)}
-                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
                       >
                         <option value="">Pilih bahan</option>
                         {bahanOptions.map((b) => (
@@ -1630,37 +1636,63 @@ export function OperationsPage() {
                   </div>
 
                   <div className="grid grid-cols-3 gap-2">
-                    <input
-                      aria-label="Jumlah PO"
-                      type="number"
-                      step="any"
-                      value={poQty}
-                      onChange={(e) => setPoQty(e.target.value)}
-                      placeholder="Qty"
-                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
-                    />
-                    <input
-                      aria-label="Satuan PO"
-                      type="text"
-                      value={poSatuan}
-                      onChange={(e) => setPoSatuan(e.target.value)}
-                      placeholder="Satuan"
-                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
-                    />
-                    <input
-                      aria-label="Harga satuan PO"
-                      type="number"
-                      value={poHarga}
-                      onChange={(e) => setPoHarga(e.target.value)}
-                      placeholder="Harga"
-                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
-                    />
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="po-qty"
+                        className="text-[12px] font-semibold text-mint-ink"
+                      >
+                        Jumlah Beli
+                      </label>
+                      <input
+                        id="po-qty"
+                        type="number"
+                        step="any"
+                        min={0.01}
+                        value={poQty}
+                        onChange={(e) => setPoQty(e.target.value)}
+                        placeholder="5"
+                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="po-satuan"
+                        className="text-[12px] font-semibold text-mint-ink"
+                      >
+                        Satuan
+                      </label>
+                      <input
+                        id="po-satuan"
+                        type="text"
+                        value={poSatuan}
+                        onChange={(e) => setPoSatuan(e.target.value)}
+                        placeholder="kg / ikat"
+                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="po-harga"
+                        className="text-[12px] font-semibold text-mint-ink"
+                      >
+                        Harga Satuan (Rp)
+                      </label>
+                      <input
+                        id="po-harga"
+                        type="number"
+                        min={0}
+                        value={poHarga}
+                        onChange={(e) => setPoHarga(e.target.value)}
+                        placeholder="45000"
+                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
                   </div>
 
                   <button
                     type="submit"
                     disabled={busy || !canUseOwnerControls}
-                    className="min-h-[44px] rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark disabled:opacity-50"
+                    className="min-h-[44px] rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-50"
                   >
                     Buat Draf PO
                   </button>
@@ -1668,26 +1700,51 @@ export function OperationsPage() {
 
                 {/* Active PO Lifecycle Controls */}
                 <div className="mt-1 flex flex-col gap-2.5 rounded-[18px] border border-mint-outline bg-mint-subtle p-4">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[13px] font-bold text-mint-ink">
+                      Tindak Lanjut Pesanan Aktif
+                    </span>
+                    <span className="text-[11px] text-mint-muted">
+                      ID terisi otomatis setelah Buat Draf PO. Lanjutkan ke
+                      approval, kirim, atau catat barang datang.
+                    </span>
+                  </div>
                   <div className="grid grid-cols-3 gap-2">
-                    <input
-                      aria-label="ID Pesanan aktif"
-                      type="text"
-                      value={activePoId}
-                      onChange={(e) => setActivePoId(e.target.value)}
-                      placeholder="ID Pesanan (otomatis terisi saat Buat Draf)"
-                      className="col-span-2 min-h-[40px] rounded-[10px] border border-mint-outline bg-mint-card px-3 font-mono text-[12px]"
-                    />
-                    <input
-                      aria-label="Versi If-Match pesanan"
-                      type="number"
-                      min={1}
-                      value={activePoVersion}
-                      onChange={(e) =>
-                        setActivePoVersion(Number(e.target.value) || 1)
-                      }
-                      placeholder="Ver"
-                      className="min-h-[40px] rounded-[10px] border border-mint-outline bg-mint-card px-3 text-[12px]"
-                    />
+                    <div className="col-span-2 flex flex-col gap-1">
+                      <label
+                        htmlFor="po-active-id"
+                        className="text-[11px] font-semibold text-mint-ink"
+                      >
+                        ID Pesanan (PO Aktif)
+                      </label>
+                      <input
+                        id="po-active-id"
+                        type="text"
+                        value={activePoId}
+                        onChange={(e) => setActivePoId(e.target.value)}
+                        placeholder="Otomatis terisi saat Buat Draf PO"
+                        className="min-h-[40px] rounded-[10px] border border-mint-outline bg-mint-card px-3 font-mono text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="po-active-version"
+                        className="text-[11px] font-semibold text-mint-ink"
+                      >
+                        Versi Data
+                      </label>
+                      <input
+                        id="po-active-version"
+                        type="number"
+                        min={1}
+                        value={activePoVersion}
+                        onChange={(e) =>
+                          setActivePoVersion(Number(e.target.value) || 1)
+                        }
+                        placeholder="1"
+                        className="min-h-[40px] rounded-[10px] border border-mint-outline bg-mint-card px-3 text-[12px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap gap-2">
@@ -2039,8 +2096,8 @@ export function OperationsPage() {
                     Master Menu &amp; Resep ({menuOptions.length})
                   </h2>
                   <p className="text-[12px] text-mint-muted">
-                    Kelola menu jualan, takaran resep per porsi, panduan masak,
-                    dan foto AI.
+                    Kelola menu jualan, takaran resep per porsi, dan panduan
+                    masak AI.
                   </p>
                 </div>
 
@@ -2134,8 +2191,8 @@ export function OperationsPage() {
                       Atur Komposisi Resep &amp; AI Menu
                     </span>
                     <span className="text-[11px] text-mint-muted">
-                      Pilih menu untuk mengatur takaran bahan, panduan masak,
-                      atau foto menu AI.
+                      Pilih menu untuk mengatur takaran bahan atau membuat
+                      panduan masak AI.
                     </span>
                   </div>
 

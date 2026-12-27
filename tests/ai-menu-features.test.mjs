@@ -45,15 +45,10 @@ test("Feature 2: Generate Langkah Memasak in menu detail panel", () => {
   assert.match(opsPageSrc, /MenuAiDetailPanel/);
 });
 
-test("Feature 3: Generate Foto Menu AI with async=true polling and Bearer JWT blob fetch", () => {
+test("Feature 3: AI photo generator UI is removed from MenuAiDetailPanel while API blob helper stays available", () => {
   assert.match(apiClientSrc, /export async function apiFetchBlob/);
-  assert.match(siamuApiSrc, /\/foto\/generate/);
-  assert.match(menuAiPanelSrc, /warung_modern/);
-  assert.match(menuAiPanelSrc, /studio_cerah/);
-  assert.match(menuAiPanelSrc, /flat_lay/);
-  assert.match(menuAiPanelSrc, /async:\s*true/);
-  assert.match(menuAiPanelSrc, /fotoStatus === "selesai"/);
-  assert.match(menuAiPanelSrc, /apiFetchBlob/);
+  assert.doesNotMatch(menuAiPanelSrc, /Buat Foto Menu AI/);
+  assert.doesNotMatch(menuAiPanelSrc, /gayaFoto/);
 });
 
 test("Feature 4: Riset Pasar / Tren Resep via Web Browsing endpoint and UI", () => {

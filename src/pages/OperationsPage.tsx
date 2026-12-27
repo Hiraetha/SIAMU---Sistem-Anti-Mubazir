@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -10,12 +11,14 @@ import {
   GearSix,
   Lock,
   Package,
+  PencilSimple,
   ShieldCheck,
   SignIn,
   SquaresFour,
   Trash,
   Truck,
   WarningCircle,
+  X,
 } from "@phosphor-icons/react";
 import { useAuth } from "../context/AuthContext";
 import { useWarung } from "../context/WarungContext";
@@ -138,6 +141,8 @@ export function OperationsPage() {
   const [resepBahanId, setResepBahanId] = useState("");
   const [resepQty, setResepQty] = useState("100");
   const [resepUnit, setResepUnit] = useState<BaseUnit>("gram");
+  const [editMenuModalOpen, setEditMenuModalOpen] = useState(false);
+  const [confirmDeactivateMenu, setConfirmDeactivateMenu] = useState(false);
   const [editMenuNama, setEditMenuNama] = useState("");
   const [editMenuKategori, setEditMenuKategori] = useState("Lauk Utama");
   const [editMenuHarga, setEditMenuHarga] = useState("");
@@ -782,6 +787,23 @@ export function OperationsPage() {
     selectedMasterMenu?.hargaJual,
   ]);
 
+  useEffect(() => {
+    if (!editMenuModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setEditMenuModalOpen(false);
+        setConfirmDeactivateMenu(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [editMenuModalOpen]);
+
   const handleUpdateMenu = (e: FormEvent) => {
     e.preventDefault();
     clearFeedback();
@@ -794,6 +816,7 @@ export function OperationsPage() {
       setSuccessMsg(
         `Mode Demo: nama menu diubah menjadi "${editMenuNama.trim()}". Masuk sebagai Pemilik untuk menyimpan permanen.`
       );
+      setEditMenuModalOpen(false);
       return;
     }
     void runAction(async () => {
@@ -806,6 +829,7 @@ export function OperationsPage() {
           hargaJual: Number(editMenuHarga) || selectedMasterMenu.hargaJual,
         }
       );
+      setEditMenuModalOpen(false);
       await syncFromBackend();
     }, `Menu berhasil diperbarui menjadi "${editMenuNama.trim()}".`);
   };
@@ -818,6 +842,8 @@ export function OperationsPage() {
         `Mode Demo: menu "${selectedMasterMenu.nama}" ditandai nonaktif.`
       );
       setResepMenuId("");
+      setConfirmDeactivateMenu(false);
+      setEditMenuModalOpen(false);
       return;
     }
     void runAction(async () => {
@@ -827,6 +853,8 @@ export function OperationsPage() {
         { aktif: false }
       );
       setResepMenuId("");
+      setConfirmDeactivateMenu(false);
+      setEditMenuModalOpen(false);
       await syncFromBackend();
     }, `Menu "${selectedMasterMenu.nama}" berhasil dinonaktifkan.`);
   };
@@ -2288,100 +2316,42 @@ export function OperationsPage() {
                     >
                       Pilih Menu
                     </label>
-                    <select
-                      id="resep-menu-select"
-                      value={resepMenuId}
-                      onChange={(e) => setResepMenuId(e.target.value)}
-                      className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                    >
-                      <option value="">Pilih menu</option>
-                      {menuOptions.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.nama} ({formatRupiah(m.hargaJual)})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {selectedMasterMenu && (
-                    <form
-                      onSubmit={handleUpdateMenu}
-                      className="flex flex-col gap-2 rounded-[14px] border border-mint-outline bg-mint-card p-3"
-                    >
-                      <span className="text-[12px] font-bold text-mint-ink">
-                        Ubah Nama &amp; Detail Menu
-                      </span>
-                      <div className="flex flex-col gap-1">
-                        <label
-                          htmlFor="edit-menu-nama"
-                          className="text-[11px] font-semibold text-mint-muted"
-                        >
-                          Nama Menu
-                        </label>
-                        <input
-                          id="edit-menu-nama"
-                          type="text"
-                          value={editMenuNama}
-                          onChange={(e) => setEditMenuNama(e.target.value)}
-                          placeholder="Nama menu baru"
-                          className="min-h-[36px] rounded-[10px] border border-mint-outline bg-mint-subtle px-2.5 text-[12px] font-medium text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                    <div className="flex items-center gap-2">
+                      <select
+                        id="resep-menu-select"
+                        value={resepMenuId}
+                        onChange={(e) => setResepMenuId(e.target.value)}
+                        className="min-h-[38px] min-w-0 flex-1 rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      >
+                        <option value="">Pilih menu</option>
+                        {menuOptions.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.nama} ({formatRupiah(m.hargaJual)})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={
+                          busy || !selectedMasterMenu || !canUseOwnerControls
+                        }
+                        onClick={() => {
+                          setConfirmDeactivateMenu(false);
+                          setEditMenuModalOpen(true);
+                        }}
+                        aria-label="Edit nama dan detail menu"
+                        title="Ubah nama, kategori, harga jual, atau nonaktifkan menu"
+                        className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-[10px] border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-ink transition-colors hover:border-mint-ink hover:bg-mint-subtle disabled:opacity-45"
+                      >
+                        <PencilSimple
+                          size={14}
+                          weight="bold"
+                          aria-hidden="true"
                         />
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="flex flex-col gap-1">
-                          <label
-                            htmlFor="edit-menu-kategori"
-                            className="text-[11px] font-semibold text-mint-muted"
-                          >
-                            Kategori
-                          </label>
-                          <input
-                            id="edit-menu-kategori"
-                            type="text"
-                            value={editMenuKategori}
-                            onChange={(e) =>
-                              setEditMenuKategori(e.target.value)
-                            }
-                            placeholder="Lauk Utama"
-                            className="min-h-[36px] rounded-[10px] border border-mint-outline bg-mint-subtle px-2.5 text-[12px] text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
-                          />
-                        </div>
-                        <div className="flex flex-col gap-1">
-                          <label
-                            htmlFor="edit-menu-harga"
-                            className="text-[11px] font-semibold text-mint-muted"
-                          >
-                            Harga Jual (Rp)
-                          </label>
-                          <input
-                            id="edit-menu-harga"
-                            type="number"
-                            min={1000}
-                            value={editMenuHarga}
-                            onChange={(e) => setEditMenuHarga(e.target.value)}
-                            className="min-h-[36px] rounded-[10px] border border-mint-outline bg-mint-subtle px-2.5 text-[12px] tabular-nums text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
-                          />
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                        <button
-                          type="submit"
-                          disabled={busy || !canUseOwnerControls}
-                          className="min-h-[36px] flex-1 rounded-full bg-mint-ink px-3 text-[12px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-45"
-                        >
-                          Simpan Perubahan
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy || !canUseOwnerControls}
-                          onClick={handleDeactivateMenu}
-                          className="min-h-[36px] rounded-full border border-red-200 bg-mint-card px-3 text-[12px] font-semibold text-red-600 hover:bg-red-50 disabled:opacity-45"
-                        >
-                          Nonaktifkan
-                        </button>
-                      </div>
-                    </form>
-                  )}
+                        <span>Edit Menu</span>
+                      </button>
+                    </div>
+                  </div>
 
                   <div className="flex flex-col gap-1">
                     <label
@@ -3130,6 +3100,170 @@ export function OperationsPage() {
           )}
         </main>
       </div>
+
+      {editMenuModalOpen &&
+        selectedMasterMenu &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-edit-menu-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-mint-ink/45 p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setEditMenuModalOpen(false);
+                setConfirmDeactivateMenu(false);
+              }
+            }}
+          >
+            <div className="dash-fade flex w-full max-w-[460px] flex-col gap-4 rounded-tl-[8px] rounded-tr-[32px] rounded-br-[32px] rounded-bl-[32px] border border-mint-ink bg-mint-card p-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)]">
+              <header className="flex items-start justify-between gap-3 border-b border-mint-outline pb-3">
+                <div className="flex flex-col gap-1">
+                  <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-spring-mint px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
+                    <PencilSimple size={12} weight="bold" aria-hidden="true" />
+                    <span>Edit Master Menu</span>
+                  </span>
+                  <h2
+                    id="modal-edit-menu-title"
+                    className="font-display text-[19px] font-bold leading-tight text-mint-ink"
+                  >
+                    {selectedMasterMenu.nama}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditMenuModalOpen(false);
+                    setConfirmDeactivateMenu(false);
+                  }}
+                  aria-label="Tutup dialog edit menu"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
+                >
+                  <X size={16} weight="bold" aria-hidden="true" />
+                </button>
+              </header>
+
+              <form onSubmit={handleUpdateMenu} className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="edit-menu-nama"
+                    className="text-[12px] font-semibold text-mint-ink"
+                  >
+                    Nama Menu
+                  </label>
+                  <input
+                    id="edit-menu-nama"
+                    type="text"
+                    required
+                    value={editMenuNama}
+                    onChange={(e) => setEditMenuNama(e.target.value)}
+                    placeholder="Masukkan nama menu baru"
+                    className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] font-medium text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="edit-menu-kategori"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Kategori
+                    </label>
+                    <input
+                      id="edit-menu-kategori"
+                      type="text"
+                      value={editMenuKategori}
+                      onChange={(e) => setEditMenuKategori(e.target.value)}
+                      placeholder="Lauk Utama"
+                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="edit-menu-harga"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Harga Jual (Rp)
+                    </label>
+                    <input
+                      id="edit-menu-harga"
+                      type="number"
+                      min={1000}
+                      value={editMenuHarga}
+                      onChange={(e) => setEditMenuHarga(e.target.value)}
+                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] tabular-nums text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-1 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditMenuModalOpen(false);
+                      setConfirmDeactivateMenu(false);
+                    }}
+                    className="min-h-[42px] rounded-full border border-mint-outline bg-mint-card px-4 text-[13px] font-semibold text-mint-ink hover:bg-mint-subtle"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy || !canUseOwnerControls}
+                    className="min-h-[42px] rounded-full bg-mint-ink px-5 text-[13px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-45"
+                  >
+                    Simpan Perubahan
+                  </button>
+                </div>
+              </form>
+
+              <div className="border-t border-mint-outline pt-3">
+                {!confirmDeactivateMenu ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[12px] text-mint-muted">
+                      Tidak ingin memakai menu ini lagi?
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy || !canUseOwnerControls}
+                      onClick={() => setConfirmDeactivateMenu(true)}
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border border-red-200 bg-mint-card px-3.5 text-[12px] font-semibold text-red-600 hover:bg-red-50 disabled:opacity-45"
+                    >
+                      <Trash size={14} weight="bold" aria-hidden="true" />
+                      <span>Nonaktifkan Menu</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2 rounded-[14px] border border-red-200 bg-red-50/70 p-3">
+                    <p className="text-[12px] font-semibold text-red-700">
+                      Yakin menonaktifkan &ldquo;{selectedMasterMenu.nama}
+                      &rdquo;? Menu ini akan disembunyikan dari daftar aktif.
+                    </p>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeactivateMenu(false)}
+                        className="min-h-[34px] rounded-full border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-ink hover:bg-mint-subtle"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || !canUseOwnerControls}
+                        onClick={handleDeactivateMenu}
+                        className="min-h-[34px] rounded-full bg-red-600 px-3.5 text-[12px] font-semibold text-white hover:bg-red-700 disabled:opacity-45"
+                      >
+                        Ya, Nonaktifkan
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowCounterClockwise,
   ArrowRight,
   Calculator,
   CaretLeft,
@@ -27,6 +28,12 @@ import { NotaImportModal } from "../components/NotaImportModal";
 import { AgentRunnerModal } from "../components/AgentRunnerModal";
 import { QuickGuideModal } from "../components/QuickGuideModal";
 import { DashboardMenuDropdown } from "../components/DashboardMenuDropdown";
+import {
+  OnboardingTour,
+  hasCompletedOnboardingTour,
+  markOnboardingTourCompleted,
+  resetOnboardingTour,
+} from "../components/OnboardingTour";
 import { getFriendlyErrorMessage } from "../lib/apiClient";
 import { evaluasiQueryKeys } from "../lib/queryClient";
 import {
@@ -117,6 +124,7 @@ export function DashboardPage() {
   const [notaModalOpen, setNotaModalOpen] = useState(false);
   const [agentModalOpen, setAgentModalOpen] = useState(false);
   const [guideModalOpen, setGuideModalOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [hasAdjustedCalc, setHasAdjustedCalc] = useState(false);
 
   const [bannerState, setBannerState] = useState<"idle" | "ok" | "error">("idle");
@@ -152,6 +160,33 @@ export function DashboardPage() {
   const canApproveHitl = !isAuthenticated || isOwner;
   const showLiveSkeleton =
     isInitialLiveLoading || (checkingSession && !isAuthenticated);
+  const tourAccountKey =
+    isAuthenticated && user?.id ? user.id : "demo";
+
+  const handleReplayTour = () => {
+    resetOnboardingTour(tourAccountKey);
+    setTourOpen(true);
+  };
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return;
+    if (showLiveSkeleton) return;
+    if (notaModalOpen || agentModalOpen || guideModalOpen || tourOpen) return;
+    if (hasCompletedOnboardingTour(user.id)) return;
+
+    const timer = window.setTimeout(() => {
+      setTourOpen(true);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [
+    isAuthenticated,
+    user?.id,
+    showLiveSkeleton,
+    notaModalOpen,
+    agentModalOpen,
+    guideModalOpen,
+    tourOpen,
+  ]);
 
   const availableStock = useMemo(
     () => ingredients.filter((i) => i.stok > 0),
@@ -508,6 +543,22 @@ export function DashboardPage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={handleReplayTour}
+              disabled={showLiveSkeleton}
+              aria-label="Ulangi Tur Panduan"
+              title="Ulangi Tur Panduan"
+              className="inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-full border border-mint-outline bg-mint-card text-[12px] font-semibold text-mint-ink transition-colors duration-150 hover:border-mint-ink hover:bg-mint-subtle disabled:opacity-45 sm:w-auto sm:px-3"
+            >
+              <ArrowCounterClockwise
+                size={16}
+                weight="bold"
+                aria-hidden="true"
+              />
+              <span className="hidden sm:inline">Ulang Tur</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setGuideModalOpen(true)}
               aria-label="Cara Pakai"
               title="Cara Pakai"
@@ -527,6 +578,7 @@ export function DashboardPage() {
 
             <button
               type="button"
+              data-tour="agen-ai"
               onClick={() => setAgentModalOpen(true)}
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] bg-mint-ink px-4 py-1.5 text-[13px] font-semibold text-mint-on-dark transition-colors duration-150 hover:bg-mint-ink-hover"
             >
@@ -536,6 +588,7 @@ export function DashboardPage() {
 
             <button
               type="button"
+              data-tour="scan-nota"
               onClick={() => setNotaModalOpen(true)}
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[36px] border border-mint-ink bg-spring-mint px-4 py-1.5 text-[13px] font-semibold text-mint-ink transition-[background-color,transform] duration-150 ease-out hover:-translate-y-0.5 hover:bg-spring-mint-hover active:translate-y-0 motion-reduce:transform-none"
             >
@@ -604,7 +657,7 @@ export function DashboardPage() {
                 </div>
 
                 {/* Search Bar by Stock Name */}
-                <div className="relative mt-0.5">
+                <div data-tour="stok-search" className="relative mt-0.5">
                   <label htmlFor="search-stok" className="sr-only">
                     Cari nama stok bahan
                   </label>
@@ -808,6 +861,7 @@ export function DashboardPage() {
           {/* COLUMN 2 (5/12): Step 02 Kalkulator Resep & HPP */}
           <section className="flex min-h-0 flex-col lg:col-span-5">
             <article
+              data-tour="kalkulator-hpp"
               className="lp-reveal flex min-h-0 flex-1 flex-col gap-2.5 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-4 shadow-[var(--shadow-card-float)] xl:p-5"
               style={{ animationDelay: "140ms" }}
             >
@@ -1100,6 +1154,7 @@ export function DashboardPage() {
           {/* COLUMN 3 (4/12): Step 03 3 Gerbang Approval Pemilik */}
           <section className="flex min-h-0 flex-col lg:col-span-4">
             <article
+              data-tour="approval-gates"
               className="lp-reveal flex min-h-0 flex-1 flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-4 shadow-[var(--shadow-card-float)] xl:p-5"
               style={{ animationDelay: "210ms" }}
             >
@@ -1576,6 +1631,14 @@ export function DashboardPage() {
           }
         }}
         onOpenAgentRunner={() => setAgentModalOpen(true)}
+        onStartTour={handleReplayTour}
+      />
+      <OnboardingTour
+        open={tourOpen}
+        onClose={() => {
+          markOnboardingTourCompleted(tourAccountKey);
+          setTourOpen(false);
+        }}
       />
     </div>
   );

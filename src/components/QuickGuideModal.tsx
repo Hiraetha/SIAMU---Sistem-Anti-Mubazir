@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
+  ArrowCounterClockwise,
   ArrowRight,
   Calculator,
   CheckCircle,
@@ -26,6 +27,7 @@ interface QuickGuideModalProps {
   onOpenNotaImport: () => void;
   onFocusCalculator: () => void;
   onOpenAgentRunner: () => void;
+  onStartTour?: () => void;
 }
 
 export function QuickGuideModal({
@@ -36,6 +38,7 @@ export function QuickGuideModal({
   onOpenNotaImport,
   onFocusCalculator,
   onOpenAgentRunner,
+  onStartTour,
 }: QuickGuideModalProps) {
   useEffect(() => {
     if (!open) return;
@@ -238,13 +241,32 @@ export function QuickGuideModal({
               ? "Mode Live API aktif: seluruh perubahan tersimpan langsung ke server backend."
               : "Mode Demo aktif: semua tombol aman dicoba dengan data simulasi Warung Makan Ibu Sari."}
           </p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex min-h-[42px] items-center justify-center rounded-[28px] bg-mint-ink px-5 py-2 text-[13px] font-semibold text-mint-on-dark transition-colors hover:bg-mint-ink-hover"
-          >
-            Mengerti, Mulai Coba
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onStartTour && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onStartTour();
+                }}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-[28px] border border-mint-ink bg-spring-mint px-4 py-2 text-[13px] font-semibold text-mint-ink transition-colors hover:bg-spring-mint-hover"
+              >
+                <ArrowCounterClockwise
+                  size={15}
+                  weight="bold"
+                  aria-hidden="true"
+                />
+                <span>Mulai Tur Interaktif</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex min-h-[42px] items-center justify-center rounded-[28px] bg-mint-ink px-5 py-2 text-[13px] font-semibold text-mint-on-dark transition-colors hover:bg-mint-ink-hover"
+            >
+              Mengerti, Mulai Coba
+            </button>
+          </div>
         </footer>
       </div>
     </div>

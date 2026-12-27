@@ -68,6 +68,7 @@ export function DashboardMenuDropdown({
       <button
         ref={triggerRef}
         type="button"
+        data-tour="menu-dropdown"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}

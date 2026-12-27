@@ -18,6 +18,7 @@ import {
   type AuthUser,
 } from "../lib/apiClient";
 import { authApi } from "../lib/siamuApi";
+import { queryClient } from "../lib/queryClient";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -103,6 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refreshProfile();
     const unsub = subscribeAuthExpired(() => {
+      queryClient.clear();
       setUser(null);
       setCheckingSession(false);
     });
@@ -112,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const data = await authApi.login({ email, password });
     const normalized = normalizeUser(data.user) ?? data.user;
+    queryClient.clear();
     saveAuthSession({ user: normalized, tokens: data.tokens });
     setUser(normalized);
     return normalized;
@@ -127,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = await authApi.register(payload);
       const normalized = normalizeUser(data.user);
       if (data.tokens?.accessToken && normalized) {
+        queryClient.clear();
         saveAuthSession({ user: normalized, tokens: data.tokens });
         setUser(normalized);
         return { user: normalized, autoLoggedIn: true };
@@ -146,6 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Clear local session even if server logout fails
     } finally {
       clearAuthSession();
+      queryClient.clear();
       setUser(null);
     }
   }, []);

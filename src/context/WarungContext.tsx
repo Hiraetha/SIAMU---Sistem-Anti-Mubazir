@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -85,6 +86,8 @@ interface WarungContextValue {
   /** Active data mode: live backend when authenticated & reachable, demo seed otherwise */
   dataSource: "live" | "demo";
   loadingLive: boolean;
+  /** True from the very first render after login/reload until initial live sync completes */
+  isInitialLiveLoading: boolean;
   liveError: string;
   lastSyncedAt: string | null;
   warungProfile: WarungProfileInfo;
@@ -191,16 +194,27 @@ function getCurrentTimeLabel(): string {
   );
 }
 
+const EMPTY_LIVE_WARUNG_PROFILE: WarungProfileInfo = {
+  nama: "Warung Anda",
+  alamat: "Alamat warung belum diatur",
+  jamBuka: "Jam buka belum diatur",
+};
+
 export function WarungProvider({ children }: { children: ReactNode }) {
-  const { isAuthenticated, isOwner } = useAuth();
+  const { user, isAuthenticated, isOwner } = useAuth();
+  const userId = user?.id ?? null;
+  const prevUserIdRef = useRef<string | null>(userId);
   const [state, setState] = useState<PersistedState>(() => loadInitialState());
   const [publishedKonten, setPublishedKontenState] =
     useState<PublishedKontenState | null>(() => loadPublishedKonten());
 
   const [dataSource, setDataSource] = useState<"live" | "demo">("demo");
   const [loadingLive, setLoadingLive] = useState(false);
+  const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
   const [liveError, setLiveError] = useState("");
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+
+  const isInitialLiveLoading = isAuthenticated && syncedUserId !== userId;
 
   const [liveDashboard, setLiveDashboard] =
     useState<DashboardSummaryDto | null>(null);
@@ -362,10 +376,12 @@ export function WarungProvider({ children }: { children: ReactNode }) {
         const alamat = String(cfg.alamatWarung ?? cfg.alamat ?? "").trim();
         const jamBuka = String(cfg.jamBuka ?? "").trim();
         setLiveWarungProfile({
-          nama: nama || WARUNG_PROFILE.nama,
-          alamat: alamat || WARUNG_PROFILE.alamat,
-          jamBuka: jamBuka || WARUNG_PROFILE.jamBuka,
+          nama: nama || EMPTY_LIVE_WARUNG_PROFILE.nama,
+          alamat: alamat || EMPTY_LIVE_WARUNG_PROFILE.alamat,
+          jamBuka: jamBuka || EMPTY_LIVE_WARUNG_PROFILE.jamBuka,
         });
+      } else {
+        setLiveWarungProfile(EMPTY_LIVE_WARUNG_PROFILE);
       }
 
       setLiveIngredientsAdapted(
@@ -382,15 +398,18 @@ export function WarungProvider({ children }: { children: ReactNode }) {
       setLiveError(getFriendlyErrorMessage(err));
       setDataSource("demo");
     } finally {
+      if (userId) {
+        setSyncedUserId(userId);
+      }
       setLoadingLive(false);
     }
-  }, [isAuthenticated, isOwner, liveHppMethod]);
+  }, [isAuthenticated, isOwner, liveHppMethod, userId]);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      void syncFromBackend();
-    } else {
-      setDataSource("demo");
+    const accountChanged = prevUserIdRef.current !== userId;
+    prevUserIdRef.current = userId;
+
+    if (accountChanged || !isAuthenticated) {
       setLiveDashboard(null);
       setLiveBatches([]);
       setLiveApprovals([]);
@@ -405,8 +424,18 @@ export function WarungProvider({ children }: { children: ReactNode }) {
       setLiveSuppliersAdapted([]);
       setLiveError("");
       setLastSyncedAt(null);
+      if (accountChanged) {
+        setPublishedKonten(null);
+      }
     }
-  }, [isAuthenticated, syncFromBackend]);
+
+    if (isAuthenticated) {
+      void syncFromBackend();
+    } else {
+      setSyncedUserId(null);
+      setDataSource("demo");
+    }
+  }, [isAuthenticated, userId, setPublishedKonten, syncFromBackend]);
 
   const calculateLiveHpp = useCallback(
     async (menuIds: string[], metode: HppMethod = liveHppMethod) => {
@@ -508,31 +537,30 @@ export function WarungProvider({ children }: { children: ReactNode }) {
     [publishedKonten, setPublishedKonten]
   );
 
-  const effectiveIngredients =
-    dataSource === "live" && liveIngredientsAdapted.length > 0
-      ? liveIngredientsAdapted
-      : state.ingredients;
+  const useLiveCollections = dataSource === "live" || isInitialLiveLoading;
 
-  const effectiveRecipes =
-    dataSource === "live" && liveRecipesAdapted.length > 0
-      ? liveRecipesAdapted
-      : state.recipes;
+  const effectiveIngredients = useLiveCollections
+    ? liveIngredientsAdapted
+    : state.ingredients;
 
-  const effectiveSuppliers =
-    dataSource === "live" && liveSuppliersAdapted.length > 0
-      ? liveSuppliersAdapted
-      : INITIAL_SUPPLIERS;
+  const effectiveRecipes = useLiveCollections
+    ? liveRecipesAdapted
+    : state.recipes;
+
+  const effectiveSuppliers = useLiveCollections
+    ? liveSuppliersAdapted
+    : INITIAL_SUPPLIERS;
 
   const value = useMemo<WarungContextValue>(() => {
     return {
       dataSource,
       loadingLive,
+      isInitialLiveLoading,
       liveError,
       lastSyncedAt,
-      warungProfile:
-        dataSource === "live" && liveWarungProfile
-          ? liveWarungProfile
-          : WARUNG_PROFILE,
+      warungProfile: useLiveCollections
+        ? (liveWarungProfile ?? EMPTY_LIVE_WARUNG_PROFILE)
+        : WARUNG_PROFILE,
       ingredients: effectiveIngredients,
       recipes: effectiveRecipes,
       suppliers: effectiveSuppliers,
@@ -697,6 +725,7 @@ export function WarungProvider({ children }: { children: ReactNode }) {
     effectiveIngredients,
     effectiveRecipes,
     effectiveSuppliers,
+    isInitialLiveLoading,
     lastSyncedAt,
     liveAgentRuns,
     liveApprovals,
@@ -715,6 +744,7 @@ export function WarungProvider({ children }: { children: ReactNode }) {
     setPublishedKonten,
     state,
     syncFromBackend,
+    useLiveCollections,
   ]);
 
   return (

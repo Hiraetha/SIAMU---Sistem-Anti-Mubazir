@@ -22,6 +22,7 @@ export function PublicMenuPage() {
   const { isOwner } = useAuth();
   const {
     dataSource,
+    isInitialLiveLoading,
     warungProfile,
     recipes,
     publishGate,
@@ -144,7 +145,10 @@ export function PublicMenuPage() {
             </Link>
 
             <span className="inline-flex items-center gap-2 rounded-full border border-mint-outline bg-mint-card px-3.5 py-1.5 text-[13px] font-semibold text-mint-ink">
-              <span>Menu Publik · {warungProfile.nama}</span>
+              <span>
+                Menu Publik ·{" "}
+                {isInitialLiveLoading ? "Memuat..." : warungProfile.nama}
+              </span>
             </span>
           </div>
 
@@ -261,7 +265,34 @@ export function PublicMenuPage() {
 
         {/* 3. Main 2-Column Content Grid */}
         <main id="konten-utama" className="flex-1">
-          {publishedRecipes.length === 0 ? (
+          {isInitialLiveLoading ? (
+            <div
+              aria-busy="true"
+              aria-label="Memuat menu publik"
+              className="grid grid-cols-1 items-start gap-6 animate-pulse motion-reduce:animate-none lg:grid-cols-12"
+            >
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:col-span-8">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className="flex h-44 flex-col justify-between rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5"
+                  >
+                    <div className="flex justify-between gap-3">
+                      <div className="h-5 w-24 rounded-full bg-mint-subtle" />
+                      <div className="h-6 w-20 rounded-full bg-mint-outline" />
+                    </div>
+                    <div className="h-5 w-3/4 rounded-full bg-mint-outline" />
+                    <div className="h-3.5 w-full rounded-full bg-mint-subtle" />
+                  </div>
+                ))}
+              </div>
+              <div className="flex h-64 flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 lg:col-span-4">
+                <div className="h-5 w-44 rounded-full bg-mint-outline" />
+                <div className="h-28 w-full rounded-[18px] bg-mint-subtle" />
+                <div className="h-11 w-full rounded-[28px] bg-mint-outline/80" />
+              </div>
+            </div>
+          ) : publishedRecipes.length === 0 ? (
             <div className="lp-reveal flex flex-col items-center justify-center gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-10 text-center shadow-[var(--shadow-card-float)]">
               <h2 className="font-display text-[22px] font-bold text-mint-ink">
                 Belum ada menu yang dipilih untuk publikasi hari ini

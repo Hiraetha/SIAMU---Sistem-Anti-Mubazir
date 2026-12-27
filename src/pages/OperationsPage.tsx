@@ -59,6 +59,7 @@ export function OperationsPage() {
   const { user, isAuthenticated, isOwner, logout } = useAuth();
   const {
     loadingLive,
+    isInitialLiveLoading,
     warungProfile,
     ingredients,
     recipes,
@@ -153,9 +154,15 @@ export function OperationsPage() {
   const [hppSnapshots, setHppSnapshots] = useState<HppSnapshotDto[]>([]);
 
   // Tab 5: Pengaturan, Staf, Audit, Health
-  const [cfgNamaWarung, setCfgNamaWarung] = useState(WARUNG_PROFILE.nama);
-  const [cfgAlamat, setCfgAlamat] = useState(WARUNG_PROFILE.alamat);
-  const [cfgJamBuka, setCfgJamBuka] = useState(WARUNG_PROFILE.jamBuka);
+  const [cfgNamaWarung, setCfgNamaWarung] = useState(() =>
+    isDemoMode ? WARUNG_PROFILE.nama : ""
+  );
+  const [cfgAlamat, setCfgAlamat] = useState(() =>
+    isDemoMode ? WARUNG_PROFILE.alamat : ""
+  );
+  const [cfgJamBuka, setCfgJamBuka] = useState(() =>
+    isDemoMode ? WARUNG_PROFILE.jamBuka : ""
+  );
   const [cfgZonaWaktu, setCfgZonaWaktu] = useState("Asia/Jakarta");
   const [cfgAmbangHari, setCfgAmbangHari] = useState("3");
   const [cfgExtra, setCfgExtra] = useState<Record<string, unknown>>({});
@@ -189,7 +196,15 @@ export function OperationsPage() {
   };
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) {
+      setCfgNamaWarung(WARUNG_PROFILE.nama);
+      setCfgAlamat(WARUNG_PROFILE.alamat);
+      setCfgJamBuka(WARUNG_PROFILE.jamBuka);
+      setCfgExtra({});
+      setAuditLogs([]);
+      setHppSnapshots([]);
+      return;
+    }
     if (activeTab === "master") {
       void hppApi
         .snapshots({ limit: 15 })
@@ -201,9 +216,22 @@ export function OperationsPage() {
         .getAll()
         .then((cfg) => {
           setCfgExtra(cfg);
-          if (typeof cfg.namaWarung === "string") setCfgNamaWarung(cfg.namaWarung);
-          if (typeof cfg.alamat === "string") setCfgAlamat(cfg.alamat);
-          if (typeof cfg.jamBuka === "string") setCfgJamBuka(cfg.jamBuka);
+          const nama =
+            typeof cfg.namaWarung === "string"
+              ? cfg.namaWarung
+              : typeof cfg.nama === "string"
+                ? cfg.nama
+                : "";
+          const alamat =
+            typeof cfg.alamat === "string"
+              ? cfg.alamat
+              : typeof cfg.alamatWarung === "string"
+                ? cfg.alamatWarung
+                : "";
+          const jamBuka = typeof cfg.jamBuka === "string" ? cfg.jamBuka : "";
+          setCfgNamaWarung(nama);
+          setCfgAlamat(alamat);
+          setCfgJamBuka(jamBuka);
           if (typeof cfg.zonaWaktu === "string") setCfgZonaWaktu(cfg.zonaWaktu);
           if (
             typeof cfg.ambangKedaluwarsaHari === "number" ||
@@ -220,19 +248,22 @@ export function OperationsPage() {
           .catch(() => {});
       }
     }
-  }, [activeTab, isAuthenticated, isOwner, auditFilterAksi]);
+  }, [activeTab, isAuthenticated, isOwner, user?.id, auditFilterAksi]);
 
-  // Unified lists for Demo fallback so selects & lists are never empty
-  const batchOptions =
-    !isDemoMode && liveBatches.length > 0
-      ? liveBatches.map((b) => ({
+  // Live mode shows true backend lists (empty if new warung); demo mode uses local seed
+  const batchOptions = !isDemoMode
+    ? liveBatches
+        .filter((b) => (b.qtyTersisa ?? b.qtySisa ?? 0) > 0)
+        .map((b) => ({
           id: b.id,
           nama: b.bahanNama ?? b.namaBahan ?? b.bahanId,
           qtyLabel: `${b.qtyTersisa ?? b.qtySisa ?? 0} ${b.satuanDasar ?? "gram"}`,
           expLabel: `${b.tglKedaluwarsa?.slice(0, 10) ?? "-"} (${daysUntilExpiry(b.tglKedaluwarsa)}h)`,
           kritis: daysUntilExpiry(b.tglKedaluwarsa) <= 1,
         }))
-      : ingredients.map((i) => ({
+    : ingredients
+        .filter((i) => i.stok > 0)
+        .map((i) => ({
           id: i.id,
           nama: i.nama,
           qtyLabel: `${i.stok} ${i.satuan}`,
@@ -240,48 +271,44 @@ export function OperationsPage() {
           kritis: i.statusKedaluwarsa === "kritis",
         }));
 
-  const bahanOptions =
-    !isDemoMode && liveBahan.length > 0
-      ? liveBahan.map((b) => ({
-          id: b.id,
-          nama: b.nama,
-          satuan: b.satuanDasar,
-          meta: `v${b.version}`,
-        }))
-      : ingredients.map((i) => ({
-          id: i.id,
-          nama: i.nama,
-          satuan: i.satuan,
-          meta: i.kategori,
-        }));
+  const bahanOptions = !isDemoMode
+    ? liveBahan.map((b) => ({
+        id: b.id,
+        nama: b.nama,
+        satuan: b.satuanDasar,
+        meta: `v${b.version}`,
+      }))
+    : ingredients.map((i) => ({
+        id: i.id,
+        nama: i.nama,
+        satuan: i.satuan,
+        meta: i.kategori,
+      }));
 
-  const menuOptions =
-    !isDemoMode && liveMenus.length > 0
-      ? liveMenus.map((m) => ({
-          id: m.id,
-          nama: m.nama,
-          hargaJual: m.hargaJual,
-        }))
-      : recipes.map((r) => ({
-          id: r.id,
-          nama: r.nama,
-          hargaJual: r.hargaJualSaatIni,
-        }));
+  const menuOptions = !isDemoMode
+    ? liveMenus.map((m) => ({
+        id: m.id,
+        nama: m.nama,
+        hargaJual: m.hargaJual,
+      }))
+    : recipes.map((r) => ({
+        id: r.id,
+        nama: r.nama,
+        hargaJual: r.hargaJualSaatIni,
+      }));
 
-  const supplierOptions =
-    !isDemoMode && liveSuppliers.length > 0
-      ? liveSuppliers.map((s) => ({ id: s.id, nama: s.nama }))
-      : suppliers.map((s) => ({ id: s.id, nama: s.nama }));
+  const supplierOptions = !isDemoMode
+    ? liveSuppliers.map((s) => ({ id: s.id, nama: s.nama }))
+    : suppliers.map((s) => ({ id: s.id, nama: s.nama }));
 
-  const dailyMenuItems =
-    !isDemoMode && liveDashboard?.menuHariIni?.items?.length
-      ? liveDashboard.menuHariIni.items
-      : recipes.slice(0, 5).map((r) => ({
-          menuId: r.id,
-          nama: r.nama,
-          hargaJual: r.hargaJualSaatIni,
-          targetPorsi: r.porsiTarget,
-        }));
+  const dailyMenuItems = !isDemoMode
+    ? (liveDashboard?.menuHariIni?.items ?? [])
+    : recipes.slice(0, 5).map((r) => ({
+        menuId: r.id,
+        nama: r.nama,
+        hargaJual: r.hargaJualSaatIni,
+        targetPorsi: r.porsiTarget,
+      }));
 
   // Isi default teks siaran secara dinamis dari menu harian aktif & profil warung
   useEffect(() => {
@@ -780,6 +807,7 @@ export function OperationsPage() {
     void runAction(async () => {
       const updated = await pengaturanApi.update(payload);
       setCfgExtra(updated);
+      await syncFromBackend();
     }, "Pengaturan warung berhasil diperbarui.");
   };
 
@@ -994,6 +1022,31 @@ export function OperationsPage() {
 
         {/* MAIN CONTENT */}
         <main id="konten-utama" className="flex-1">
+          {isInitialLiveLoading ? (
+            <div
+              aria-busy="true"
+              aria-label="Memuat data operasional warung"
+              className="grid grid-cols-1 gap-5 animate-pulse motion-reduce:animate-none lg:grid-cols-12"
+            >
+              <div className="flex flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 lg:col-span-7">
+                <div className="h-5 w-48 rounded-full bg-mint-outline" />
+                <div className="h-3.5 w-72 rounded-full bg-mint-subtle" />
+                {[0, 1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-14 w-full rounded-[16px] bg-mint-subtle"
+                  />
+                ))}
+              </div>
+              <div className="flex flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 lg:col-span-5">
+                <div className="h-5 w-40 rounded-full bg-mint-outline" />
+                <div className="h-10 w-full rounded-[12px] bg-mint-subtle" />
+                <div className="h-10 w-full rounded-[12px] bg-mint-subtle" />
+                <div className="h-11 w-full rounded-[28px] bg-mint-outline/80" />
+              </div>
+            </div>
+          ) : (
+            <>
           {/* TAB 1: STOK & MUTASI FEFO */}
           {activeTab === "stok" && (
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -2029,7 +2082,7 @@ export function OperationsPage() {
                   menu={
                     !resepMenuId
                       ? null
-                      : !isDemoMode && liveMenus.length > 0
+                      : !isDemoMode
                         ? (liveMenus.find((m) => m.id === resepMenuId) ?? null)
                         : (() => {
                             const demo = recipes.find(
@@ -2587,6 +2640,8 @@ export function OperationsPage() {
                 )}
               </section>
             </div>
+          )}
+            </>
           )}
         </main>
       </div>

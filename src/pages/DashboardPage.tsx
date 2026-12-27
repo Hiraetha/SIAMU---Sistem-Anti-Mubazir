@@ -76,12 +76,14 @@ function getApprovalLabel(item: ApprovalDto): string {
 
 export function DashboardPage() {
   const navigate = useNavigate();
-  const { user, isAuthenticated, isOwner, logout } = useAuth();
+  const { user, isAuthenticated, isOwner, checkingSession, logout } = useAuth();
   const {
     dataSource,
     loadingLive,
+    isInitialLiveLoading,
     liveError,
     lastSyncedAt,
+    warungProfile,
     ingredients,
     recipes,
     suppliers,
@@ -148,6 +150,13 @@ export function DashboardPage() {
   );
 
   const canApproveHitl = !isAuthenticated || isOwner;
+  const showLiveSkeleton =
+    isInitialLiveLoading || (checkingSession && !isAuthenticated);
+
+  const availableStock = useMemo(
+    () => ingredients.filter((i) => i.stok > 0),
+    [ingredients]
+  );
 
   const filteredStock = useMemo(() => {
     const urgencyRank = { kritis: 0, segera: 1, aman: 2 } as const;
@@ -155,28 +164,30 @@ export function DashboardPage() {
 
     const base =
       stockMode === "anti-limbah" && query === ""
-        ? ingredients.filter(
+        ? availableStock.filter(
             (i) =>
               i.statusKedaluwarsa === "kritis" ||
               i.statusKedaluwarsa === "segera"
           )
         : stockMode === "anti-limbah"
-          ? ingredients.filter(
+          ? availableStock.filter(
               (i) =>
                 (i.statusKedaluwarsa === "kritis" ||
                   i.statusKedaluwarsa === "segera") &&
                 i.nama.toLowerCase().includes(query)
             )
           : query === ""
-            ? ingredients
-            : ingredients.filter((i) => i.nama.toLowerCase().includes(query));
+            ? availableStock
+            : availableStock.filter((i) =>
+                i.nama.toLowerCase().includes(query)
+              );
 
     return [...base].sort(
       (a, b) =>
         urgencyRank[a.statusKedaluwarsa] - urgencyRank[b.statusKedaluwarsa] ||
         a.sisaHari - b.sisaHari
     );
-  }, [ingredients, stockMode, stockSearch]);
+  }, [availableStock, stockMode, stockSearch]);
 
   const totalPages = Math.max(
     1,
@@ -190,8 +201,8 @@ export function DashboardPage() {
   }, [filteredStock, currentPage]);
 
   const criticalCount = useMemo(
-    () => ingredients.filter((i) => i.statusKedaluwarsa === "kritis").length,
-    [ingredients]
+    () => availableStock.filter((i) => i.statusKedaluwarsa === "kritis").length,
+    [availableStock]
   );
 
   const calc = useMemo(() => {
@@ -434,12 +445,12 @@ export function DashboardPage() {
 
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-semibold ${
-                dataSource === "live"
+                dataSource === "live" || showLiveSkeleton
                   ? "border-mint-ink bg-spring-mint text-mint-ink"
                   : "border-mint-outline bg-mint-card text-mint-ink"
               }`}
             >
-              {loadingLive && (
+              {(loadingLive || showLiveSkeleton) && (
                 <CircleNotch
                   size={13}
                   weight="bold"
@@ -448,9 +459,11 @@ export function DashboardPage() {
                 />
               )}
               <span>
-                {dataSource === "live" && user
-                  ? `Live · ${user.nama} (${user.peran === "pemilik" ? "Pemilik" : "Staf"})${lastSyncedAt ? ` · ${lastSyncedAt}` : ""}`
-                  : `Demo Langsung · ${WARUNG_PROFILE.nama}`}
+                {showLiveSkeleton
+                  ? `Memuat data ${user?.nama ?? "warung"}...`
+                  : dataSource === "live" && user
+                    ? `Live · ${user.nama} (${user.peran === "pemilik" ? "Pemilik" : "Staf"})${lastSyncedAt ? ` · ${lastSyncedAt}` : ""}`
+                    : `Demo Langsung · ${WARUNG_PROFILE.nama}`}
               </span>
             </span>
 
@@ -584,7 +597,9 @@ export function DashboardPage() {
                     Stok &amp; Anti-Limbah
                   </h1>
                   <p className="mt-0.5 text-[12px] font-medium text-mint-muted">
-                    {ingredients.length} bahan · {criticalCount} kritis ≤ 24 jam
+                    {showLiveSkeleton
+                      ? "Memuat stok warung..."
+                      : `${availableStock.length} bahan · ${criticalCount} kritis ≤ 24 jam`}
                   </p>
                 </div>
 
@@ -621,24 +636,58 @@ export function DashboardPage() {
               </header>
 
               {/* Paginated Stock List */}
-              {paginatedStock.length === 0 ? (
+              {showLiveSkeleton ? (
+                <div
+                  aria-busy="true"
+                  aria-label="Memuat daftar stok"
+                  className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden pb-1.5"
+                >
+                  {[0, 1, 2, 3].map((idx) => (
+                    <div
+                      key={idx}
+                      className="flex h-[84px] w-full shrink-0 flex-col justify-between rounded-[20px] border border-mint-outline bg-mint-subtle px-3.5 py-3 animate-pulse motion-reduce:animate-none"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="h-4 w-3/5 rounded-full bg-mint-outline" />
+                        <div className="h-5 w-14 rounded-full bg-mint-outline" />
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="h-3.5 w-2/5 rounded-full bg-mint-outline/80" />
+                        <div className="h-5 w-16 rounded-full bg-mint-outline/80" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : paginatedStock.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-[20px] border border-mint-outline bg-mint-subtle p-4 text-center">
                   <p className="text-[13px] font-medium text-mint-muted">
                     {stockSearch
                       ? `Stok "${stockSearch}" tidak ditemukan.`
-                      : "Belum ada stok pada filter ini."}
+                      : availableStock.length === 0
+                        ? "Belum ada stok tersedia."
+                        : "Belum ada stok pada filter ini."}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStockSearch("");
-                      setStockMode("semua");
-                      setStockPage(1);
-                    }}
-                    className="min-h-[36px] rounded-full bg-mint-ink px-3.5 text-[12px] font-semibold text-mint-on-dark"
-                  >
-                    Tampilkan Semua Stok
-                  </button>
+                  {availableStock.length === 0 && !stockSearch ? (
+                    <button
+                      type="button"
+                      onClick={() => setNotaModalOpen(true)}
+                      className="min-h-[36px] rounded-full bg-mint-ink px-3.5 text-[12px] font-semibold text-mint-on-dark"
+                    >
+                      Scan &amp; Impor Nota
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStockSearch("");
+                        setStockMode("semua");
+                        setStockPage(1);
+                      }}
+                      className="min-h-[36px] rounded-full bg-mint-ink px-3.5 text-[12px] font-semibold text-mint-on-dark"
+                    >
+                      Tampilkan Semua Stok
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div
@@ -728,11 +777,17 @@ export function DashboardPage() {
                 </button>
 
                 <span className="text-[12px] font-semibold tabular-nums text-mint-muted">
-                  Hal{" "}
-                  <strong className="text-mint-ink">
-                    {currentPage} / {totalPages}
-                  </strong>{" "}
-                  · {filteredStock.length} stok
+                  {showLiveSkeleton ? (
+                    "Memuat stok..."
+                  ) : (
+                    <>
+                      Hal{" "}
+                      <strong className="text-mint-ink">
+                        {currentPage} / {totalPages}
+                      </strong>{" "}
+                      · {filteredStock.length} stok
+                    </>
+                  )}
                 </span>
 
                 <button
@@ -761,7 +816,12 @@ export function DashboardPage() {
                   <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-spring-mint font-body text-[12px] font-bold leading-none tabular-nums text-mint-ink">
                     02
                   </span>
-                  {dataSource === "live" ? (
+                  {showLiveSkeleton ? (
+                    <span
+                      aria-hidden="true"
+                      className="h-7 w-28 rounded-full bg-mint-subtle animate-pulse motion-reduce:animate-none"
+                    />
+                  ) : dataSource === "live" ? (
                     <div
                       role="group"
                       aria-label="Metode hitung HPP"
@@ -777,7 +837,7 @@ export function DashboardPage() {
                         <button
                           key={m.id}
                           type="button"
-                          disabled={hppBusy}
+                          disabled={hppBusy || !activeRecipe}
                           onClick={() => void handleRecalcLiveHpp(m.id)}
                           className={`min-h-[28px] rounded-full px-2.5 text-[11px] font-bold transition-colors ${
                             liveHppMethod === m.id
@@ -806,12 +866,56 @@ export function DashboardPage() {
                 </div>
               </header>
 
-              {activeRecipe && (
+              {showLiveSkeleton ? (
+                <div
+                  aria-busy="true"
+                  aria-label="Memuat kalkulator resep dan HPP"
+                  className="flex min-h-0 flex-1 flex-col gap-2.5 animate-pulse motion-reduce:animate-none"
+                >
+                  <div className="h-11 w-full shrink-0 rounded-[16px] border border-mint-outline bg-mint-subtle" />
+                  <div className="grid shrink-0 grid-cols-1 gap-2.5 rounded-[18px] border border-mint-outline bg-mint-subtle p-3 sm:grid-cols-2">
+                    <div className="h-9 rounded-[10px] bg-mint-outline/80" />
+                    <div className="h-9 rounded-[10px] bg-mint-outline/80" />
+                  </div>
+                  <div className="flex min-h-[140px] flex-1 flex-col gap-2.5 py-2">
+                    {[0, 1, 2, 3].map((row) => (
+                      <div
+                        key={row}
+                        className="flex items-center justify-between gap-4 border-b border-mint-outline pb-2"
+                      >
+                        <div className="h-3.5 w-2/5 rounded-full bg-mint-outline" />
+                        <div className="h-3.5 w-16 rounded-full bg-mint-outline/80" />
+                        <div className="h-3.5 w-20 rounded-full bg-mint-outline" />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-auto flex shrink-0 flex-col gap-1.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="h-[54px] rounded-[16px] bg-mint-subtle" />
+                      <div className="h-[54px] rounded-[16px] bg-spring-mint/45" />
+                    </div>
+                    <div className="h-9 rounded-[14px] bg-mint-subtle" />
+                  </div>
+                </div>
+              ) : (
+                <>
+              {activeRecipe ? (
                 <RecipeDropdown
                   recipes={recipes}
                   activeRecipe={activeRecipe}
                   onSelect={setSelectedRecipeId}
                 />
+              ) : (
+                <div className="rounded-[16px] border border-mint-outline bg-mint-subtle px-3.5 py-2.5 text-[12px] font-medium text-mint-muted">
+                  Belum ada menu/resep di akun ini. Tambahkan di{" "}
+                  <Link
+                    to="/operasional"
+                    className="font-bold text-mint-ink underline"
+                  >
+                    Operasional
+                  </Link>{" "}
+                  atau buat lewat Agen AI.
+                </div>
               )}
 
               {/* Interactive Sliders + Stepper Controls */}
@@ -970,7 +1074,7 @@ export function DashboardPage() {
                   {dataSource === "live" && isOwner ? (
                     <button
                       type="button"
-                      disabled={priceBusy}
+                      disabled={priceBusy || !activeRecipe}
                       onClick={() => void handleProposeLivePrice()}
                       className="min-h-[28px] rounded-full bg-mint-ink px-3 text-[11px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-60"
                     >
@@ -988,6 +1092,8 @@ export function DashboardPage() {
                   )}
                 </div>
               </div>
+                </>
+              )}
             </article>
           </section>
 
@@ -1003,20 +1109,30 @@ export function DashboardPage() {
                     03
                   </span>
                   <span
-                    key={dataSource === "live" ? liveApprovals.length : approvedCount}
+                    key={
+                      showLiveSkeleton
+                        ? "loading"
+                        : dataSource === "live"
+                          ? liveApprovals.length
+                          : approvedCount
+                    }
                     className={`dash-pop rounded-full px-3 py-0.5 text-[12px] font-bold tabular-nums ${
-                      dataSource === "live"
-                        ? liveApprovals.length === 0
-                          ? "border border-mint-ink bg-spring-mint text-mint-ink"
-                          : "border border-mint-outline bg-mint-subtle text-mint-ink"
-                        : approvedCount === 3
-                          ? "border border-mint-ink bg-spring-mint text-mint-ink"
-                          : "border border-mint-outline bg-mint-subtle text-mint-ink"
+                      showLiveSkeleton
+                        ? "border border-mint-outline bg-mint-subtle text-mint-muted"
+                        : dataSource === "live"
+                          ? liveApprovals.length === 0
+                            ? "border border-mint-ink bg-spring-mint text-mint-ink"
+                            : "border border-mint-outline bg-mint-subtle text-mint-ink"
+                          : approvedCount === 3
+                            ? "border border-mint-ink bg-spring-mint text-mint-ink"
+                            : "border border-mint-outline bg-mint-subtle text-mint-ink"
                     }`}
                   >
-                    {dataSource === "live"
-                      ? `${liveApprovals.length} menunggu`
-                      : `${approvedCount} / 3`}
+                    {showLiveSkeleton
+                      ? "Memuat..."
+                      : dataSource === "live"
+                        ? `${liveApprovals.length} menunggu`
+                        : `${approvedCount} / 3`}
                   </span>
                 </div>
                 <div>
@@ -1049,7 +1165,27 @@ export function DashboardPage() {
                 </div>
               )}
 
-              {dataSource === "live" ? (
+              {showLiveSkeleton ? (
+                <div
+                  aria-busy="true"
+                  aria-label="Memuat antrean approval"
+                  className="flex min-h-0 flex-1 flex-col gap-2.5 animate-pulse motion-reduce:animate-none"
+                >
+                  {[0, 1, 2].map((idx) => (
+                    <div
+                      key={idx}
+                      className="flex flex-col gap-2.5 rounded-[20px] border border-mint-outline bg-mint-subtle p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="h-3.5 w-28 rounded-full bg-mint-outline" />
+                        <div className="h-5 w-16 rounded-full bg-mint-outline/80" />
+                      </div>
+                      <div className="h-4 w-4/5 rounded-full bg-mint-outline" />
+                      <div className="h-9 w-full rounded-[28px] bg-mint-outline/80" />
+                    </div>
+                  ))}
+                </div>
+              ) : dataSource === "live" ? (
                 /* LIVE HITL APPROVAL QUEUE (2-stage: /approval/:id/putusan -> /agent/approval/:id/eksekusi) */
                 <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5">
                   {liveApprovals.length > 0 && isOwner && (
@@ -1337,7 +1473,7 @@ export function DashboardPage() {
                       ) : (
                         <>
                           <p className="rounded-[10px] border border-mint-outline bg-mint-card p-2 text-[12px] italic leading-snug text-mint-ink">
-                            &ldquo;Siap santap hari ini di {WARUNG_PROFILE.nama}
+                            &ldquo;Siap santap hari ini di {warungProfile.nama}
                             ! {activeRecipe?.nama} (
                             {formatRupiah(calc.suggestedPrice)}) fresh{" "}
                             {portions} porsi.&rdquo;

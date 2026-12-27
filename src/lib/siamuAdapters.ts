@@ -132,62 +132,66 @@ export function adaptLiveIngredients(
   });
 
   if (stokItems.length > 0) {
-    return stokItems.map((item) => {
-      const master = bahanById.get(item.bahanId);
-      const batch = nearestBatchByBahan.get(item.bahanId);
-      const expiryIso = item.nearestExpiry ?? batch?.tglKedaluwarsa ?? null;
-      const sisaHari = daysUntilExpiry(expiryIso);
+    return stokItems
+      .map((item) => {
+        const master = bahanById.get(item.bahanId);
+        const batch = nearestBatchByBahan.get(item.bahanId);
+        const expiryIso = item.nearestExpiry ?? batch?.tglKedaluwarsa ?? null;
+        const sisaHari = daysUntilExpiry(expiryIso);
+        const basePrice =
+          item.hargaRataRataPerDasar ??
+          batch?.hargaPerSatuanDasar ??
+          batch?.hargaSatuanDasar ??
+          (item.totalQty > 0 && item.nilaiTotalRp
+            ? item.nilaiTotalRp / item.totalQty
+            : 0);
+        const displayed = formatBaseQtyForDisplay(
+          item.totalQty ?? 0,
+          item.satuanDasar ?? master?.satuanDasar ?? "gram",
+          basePrice
+        );
+
+        return {
+          id: item.bahanId,
+          nama: item.nama || master?.nama || "Bahan",
+          kategori: mapIngredientCategory(item.kategori ?? master?.kategori),
+          stok: displayed.qty,
+          satuan: displayed.satuan,
+          stokMinimum: item.stokMinimum ?? master?.stokMinimum ?? 0,
+          sisaHari,
+          statusKedaluwarsa: deriveExpiryStatus(sisaHari),
+          hargaPerSatuan: displayed.hargaPerSatuan,
+          sumberInput: "Scan Nota" as const,
+        };
+      })
+      .filter((item) => item.stok > 0);
+  }
+
+  return bahanList
+    .map((b) => {
+      const batch = nearestBatchByBahan.get(b.id);
+      const qtyBase = batch?.qtyTersisa ?? batch?.qtySisa ?? 0;
       const basePrice =
-        item.hargaRataRataPerDasar ??
-        batch?.hargaPerSatuanDasar ??
-        batch?.hargaSatuanDasar ??
-        (item.totalQty > 0 && item.nilaiTotalRp
-          ? item.nilaiTotalRp / item.totalQty
-          : 0);
-      const displayed = formatBaseQtyForDisplay(
-        item.totalQty ?? 0,
-        item.satuanDasar ?? master?.satuanDasar ?? "gram",
-        basePrice
-      );
+        batch?.hargaPerSatuanDasar ?? batch?.hargaSatuanDasar ?? 0;
+      const sisaHari = batch?.tglKedaluwarsa
+        ? daysUntilExpiry(batch.tglKedaluwarsa)
+        : b.umurSimpanDefaultHari ?? 7;
+      const displayed = formatBaseQtyForDisplay(qtyBase, b.satuanDasar, basePrice);
 
       return {
-        id: item.bahanId,
-        nama: item.nama || master?.nama || "Bahan",
-        kategori: mapIngredientCategory(item.kategori ?? master?.kategori),
+        id: b.id,
+        nama: b.nama,
+        kategori: mapIngredientCategory(b.kategori),
         stok: displayed.qty,
         satuan: displayed.satuan,
-        stokMinimum: item.stokMinimum ?? master?.stokMinimum ?? 0,
+        stokMinimum: b.stokMinimum ?? 0,
         sisaHari,
         statusKedaluwarsa: deriveExpiryStatus(sisaHari),
         hargaPerSatuan: displayed.hargaPerSatuan,
-        sumberInput: "Scan Nota",
+        sumberInput: "Manual" as const,
       };
-    });
-  }
-
-  return bahanList.map((b) => {
-    const batch = nearestBatchByBahan.get(b.id);
-    const qtyBase = batch?.qtyTersisa ?? batch?.qtySisa ?? 0;
-    const basePrice =
-      batch?.hargaPerSatuanDasar ?? batch?.hargaSatuanDasar ?? 0;
-    const sisaHari = batch?.tglKedaluwarsa
-      ? daysUntilExpiry(batch.tglKedaluwarsa)
-      : b.umurSimpanDefaultHari ?? 7;
-    const displayed = formatBaseQtyForDisplay(qtyBase, b.satuanDasar, basePrice);
-
-    return {
-      id: b.id,
-      nama: b.nama,
-      kategori: mapIngredientCategory(b.kategori),
-      stok: displayed.qty,
-      satuan: displayed.satuan,
-      stokMinimum: b.stokMinimum ?? 0,
-      sisaHari,
-      statusKedaluwarsa: deriveExpiryStatus(sisaHari),
-      hargaPerSatuan: displayed.hargaPerSatuan,
-      sumberInput: "Manual",
-    };
-  });
+    })
+    .filter((item) => item.stok > 0);
 }
 
 export function adaptLiveRecipes(

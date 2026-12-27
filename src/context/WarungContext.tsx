@@ -329,10 +329,14 @@ export function WarungProvider({ children }: { children: ReactNode }) {
         supplierRes.status === "fulfilled"
           ? extractArray(supplierRes.value)
           : [];
-      const approvals =
+      const approvalsFromEndpoint =
         approvalRes.status === "fulfilled"
           ? extractArray(approvalRes.value)
-          : dashboard?.approval?.menungguList ?? [];
+          : [];
+      const approvals =
+        approvalsFromEndpoint.length > 0
+          ? approvalsFromEndpoint
+          : (dashboard?.approval?.menungguList ?? []);
       const runs =
         agentRes.status === "fulfilled"
           ? extractArray(agentRes.value)

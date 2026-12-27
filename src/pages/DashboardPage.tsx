@@ -351,6 +351,12 @@ export function DashboardPage() {
     retry: false,
   });
 
+  // Pastikan data approval & harga menu terbaru tersinkronisasi saat membuka Dashboard
+  useEffect(() => {
+    if (!isAuthenticated || checkingSession) return;
+    void syncFromBackend();
+  }, [checkingSession, isAuthenticated, syncFromBackend]);
+
   const pendingEvalCount =
     aktifEvaluasiQuery.data?.sesiAktif?.status === "DIAJUKAN"
       ? aktifEvaluasiQuery.data.sesiAktif.pertanyaan.length
@@ -1323,12 +1329,20 @@ export function DashboardPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-mint-outline bg-mint-subtle px-3.5 py-1.5 text-[12px]">
-                  <span className="font-medium text-mint-muted">
-                    Est. Laba Bersih:{" "}
-                    <strong className="font-display text-[13px] font-bold tabular-nums text-mint-ink">
-                      {formatRupiah(calc.estNetProfit)}
-                    </strong>
-                  </span>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                    <span className="font-medium text-mint-muted">
+                      Harga Saat Ini:{" "}
+                      <strong className="font-display text-[13px] font-bold tabular-nums text-mint-ink">
+                        {formatRupiah(activeRecipe?.hargaJualSaatIni ?? 0)}
+                      </strong>
+                    </span>
+                    <span className="font-medium text-mint-muted">
+                      Est. Laba:{" "}
+                      <strong className="font-display text-[13px] font-bold tabular-nums text-mint-ink">
+                        {formatRupiah(calc.estNetProfit)}
+                      </strong>
+                    </span>
+                  </div>
                   {dataSource === "live" && isOwner ? (
                     <button
                       type="button"

@@ -804,22 +804,6 @@ export function OperationsPage() {
     }, "Usulan perubahan harga dikirim ke Approval Center Pemilik.");
   };
 
-  const handleTerapkanHarga = () => {
-    clearFeedback();
-    if (!activeHargaReqId) {
-      setErrorMsg("Masukkan atau buat ID usulan harga terlebih dahulu.");
-      return;
-    }
-    if (isDemoMode) {
-      setSuccessMsg("Mode Demo: perubahan harga diterapkan ke Master Menu.");
-      return;
-    }
-    void runAction(async () => {
-      await hargaApi.terapkan(activeHargaReqId);
-      await syncFromBackend();
-    }, "Perubahan harga jual berhasil diterapkan ke Master Menu.");
-  };
-
   const handleSaveEvaluasiPengaturan = (e: FormEvent) => {
     e.preventDefault();
     clearFeedback();
@@ -2109,23 +2093,31 @@ export function OperationsPage() {
                             Menunggu / Disetujui
                           </span>
                         </div>
-                        <p className="text-mint-muted">
-                          Jika Anda sudah klik{" "}
+                        <p className="leading-relaxed text-mint-muted">
+                          Buka{" "}
+                          <strong className="text-mint-ink">Dashboard</strong>{" "}
+                          untuk meninjau usulan harga di{" "}
+                          <strong className="text-mint-ink">
+                            Gerbang Approval Pemilik
+                          </strong>
+                          . Begitu Anda klik{" "}
                           <strong className="text-mint-ink">
                             Setujui &amp; Eksekusi
-                          </strong>{" "}
-                          di Dashboard, harga otomatis berubah. Gunakan tombol
-                          di bawah hanya bila perlu menerapkan secara manual.
+                          </strong>
+                          , harga jual menu akan otomatis diperbarui.
                         </p>
                         <div>
-                          <button
-                            type="button"
-                            disabled={busy || !canUseOwnerControls}
-                            onClick={handleTerapkanHarga}
-                            className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink hover:bg-spring-mint-hover disabled:opacity-45"
+                          <Link
+                            to="/dashboard"
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-bold text-mint-ink hover:bg-spring-mint-hover"
                           >
-                            Terapkan Harga Disetujui
-                          </button>
+                            <SquaresFour
+                              size={14}
+                              weight="bold"
+                              aria-hidden="true"
+                            />
+                            <span>Buka Approval di Dashboard</span>
+                          </Link>
                         </div>
                       </div>
                     )}

@@ -74,6 +74,9 @@ test("AgentRunnerModal supports Tanya Pemilik (QuestionCard reuse), HPP/Foto out
   assert.match(agentModalSrc, /fotoReferensi/);
   assert.match(agentModalSrc, /Terima & Terapkan Rencana/);
   assert.match(agentModalSrc, /agentApi\.terapkanRun/);
+  assert.match(agentModalSrc, /Hasil Rencana Harian/);
+  assert.match(agentModalSrc, /Lihat Detail Proses Agen/);
+  assert.match(agentModalSrc, /sm:grid-cols-4/);
 });
 
 test("EvaluasiPage and kontrak-evaluasi support kandidat-agent, sourceAgentRunId, catatanPemilik, and 5 new KodePertanyaan", () => {

@@ -52,6 +52,17 @@ interface AgentRunnerModalProps {
 
 type AgentModalTab = "rencana" | "resep" | "riset";
 
+function formatRunStatusLabel(status?: string): string {
+  const s = (status ?? "").toLowerCase();
+  if (s === "menunggu_approval") return "Menunggu Approval";
+  if (s === "menunggu_jawaban") return "Menunggu Jawaban";
+  if (s === "running" || s === "berjalan") return "Sedang Berjalan";
+  if (s === "dibatalkan" || s === "cancelled") return "Dibatalkan";
+  if (s === "gagal" || s === "failed") return "Gagal";
+  if (s.includes("selesai")) return "Selesai";
+  return status || "Selesai";
+}
+
 function extractRunApprovalCount(run: AgentRunDto): number {
   if (run.approvalIds && run.approvalIds.length > 0) {
     return run.approvalIds.length;
@@ -882,11 +893,281 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
             </form>
           )}
 
+        {/* State B: Focused Full-Width Result View */}
         {activeTab === "rencana" &&
+          selectedRun &&
           !(
-            selectedRun?.status === "menunggu_jawaban" &&
+            selectedRun.status === "menunggu_jawaban" &&
             selectedRun.sesiPertanyaanAktif
           ) && (
+            <div className="flex min-h-0 flex-1 flex-col gap-3">
+              {/* Top bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mint-outline pb-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRun(null)}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-mint-outline bg-mint-subtle px-3 text-[12px] font-semibold text-mint-ink hover:bg-mint-card"
+                  >
+                    <ArrowLeft size={14} weight="bold" aria-hidden="true" />
+                    <span>Rencana Baru</span>
+                  </button>
+                  <span className="font-display text-[16px] font-bold text-mint-ink">
+                    Hasil Rencana Harian
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full border border-mint-ink bg-spring-mint/70 px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
+                    {formatRunStatusLabel(selectedRun.status)}
+                  </span>
+                  {selectedRun.status === "running" && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCancelRun(selectedRun.id)}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-mint-outline bg-mint-card px-3 text-[11px] font-semibold text-mint-muted hover:border-red-300 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <StopCircle size={13} weight="bold" aria-hidden="true" />
+                      <span>Batalkan</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Scrollable full-width result content */}
+              <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-1">
+                {/* 4 Kartu KPI Sejajar di Paling Atas */}
+                {selectedRun.hppPerencanaan && (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[12px] font-bold text-mint-ink">
+                        Ringkasan HPP &amp; Margin Perencanaan
+                      </span>
+                      {selectedRun.hppPerencanaan.marginDapatDihitung ===
+                        false && (
+                        <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                          Margin belum dapat dihitung
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                      <div className="rounded-[14px] border border-mint-outline bg-mint-subtle p-3">
+                        <span className="block text-[11px] text-mint-muted">
+                          HPP / Porsi
+                        </span>
+                        <strong className="mt-0.5 block font-display text-[17px] tabular-nums text-mint-ink">
+                          {selectedRun.hppPerencanaan.hppPerPorsiRp != null
+                            ? formatRupiah(
+                                selectedRun.hppPerencanaan.hppPerPorsiRp
+                              )
+                            : "-"}
+                        </strong>
+                      </div>
+                      <div className="rounded-[14px] border border-mint-outline bg-mint-subtle p-3">
+                        <span className="block text-[11px] text-mint-muted">
+                          Total Modal
+                        </span>
+                        <strong className="mt-0.5 block font-display text-[17px] tabular-nums text-mint-ink">
+                          {selectedRun.hppPerencanaan.totalModalRp != null
+                            ? formatRupiah(
+                                selectedRun.hppPerencanaan.totalModalRp
+                              )
+                            : "-"}
+                        </strong>
+                      </div>
+                      <div className="rounded-[14px] border border-mint-ink bg-spring-mint/75 p-3">
+                        <span className="block text-[11px] font-semibold text-mint-ink">
+                          Saran Harga Jual
+                        </span>
+                        <strong className="mt-0.5 block font-display text-[17px] tabular-nums text-mint-ink">
+                          {selectedRun.hppPerencanaan.saranHargaJualRp != null
+                            ? formatRupiah(
+                                selectedRun.hppPerencanaan.saranHargaJualRp
+                              )
+                            : "-"}
+                        </strong>
+                      </div>
+                      <div className="rounded-[14px] border border-mint-outline bg-mint-subtle p-3">
+                        <span className="block text-[11px] text-mint-muted">
+                          Estimasi Margin
+                        </span>
+                        <strong className="mt-0.5 block font-display text-[17px] tabular-nums text-mint-ink">
+                          {selectedRun.hppPerencanaan.marginDapatDihitung ===
+                          false
+                            ? "Belum terhitung"
+                            : selectedRun.hppPerencanaan.marginPct != null
+                              ? `${selectedRun.hppPerencanaan.marginPct}%`
+                              : "-"}
+                        </strong>
+                      </div>
+                    </div>
+                    {(selectedRun.hppPerencanaan.peringatan ||
+                      selectedRun.hppPerencanaan.alasan) && (
+                      <p className="rounded-[12px] border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
+                        {selectedRun.hppPerencanaan.peringatan ??
+                          selectedRun.hppPerencanaan.alasan}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Ringkasan & Status Approval */}
+                <div className="flex flex-col gap-2.5 rounded-[16px] border border-mint-outline bg-mint-subtle p-4 text-[13px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-display text-[14px] font-bold text-mint-ink">
+                      Ringkasan Rencana
+                    </span>
+                    {extractRunApprovalCount(selectedRun) > 0 && (
+                      <span className="rounded-full bg-spring-mint px-3 py-0.5 text-[11px] font-bold text-mint-ink">
+                        {extractRunApprovalCount(selectedRun)} draf approval
+                        masuk ke Gerbang Pemilik
+                      </span>
+                    )}
+                  </div>
+                  {selectedRun.ringkasan && (
+                    <p className="whitespace-pre-line leading-relaxed text-mint-ink">
+                      {selectedRun.ringkasan}
+                    </p>
+                  )}
+                </div>
+
+                {/* Output Draf Resep & Foto Referensi */}
+                {(selectedRun.drafResep || fotoRefBlobUrl) && (
+                  <div className="flex flex-col gap-2 rounded-[16px] border border-mint-outline bg-mint-subtle p-4 text-[13px]">
+                    <div className="flex items-start gap-3">
+                      {fotoRefBlobUrl && (
+                        <img
+                          src={fotoRefBlobUrl}
+                          alt="Foto referensi menu agen"
+                          className="h-16 w-16 shrink-0 rounded-[10px] border border-mint-outline object-cover"
+                        />
+                      )}
+                      {selectedRun.drafResep && (
+                        <div className="min-w-0 flex-1">
+                          <div className="font-display text-[15px] font-bold text-mint-ink">
+                            {selectedRun.drafResep.namaMenu}
+                          </div>
+                          {selectedRun.drafResep.deskripsi && (
+                            <p className="mt-0.5 text-[12px] text-mint-muted">
+                              {selectedRun.drafResep.deskripsi}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    {selectedRun.drafResep?.langkahMasak &&
+                      normalizeLangkahMasak(selectedRun.drafResep.langkahMasak)
+                        .length > 0 && (
+                        <ol className="list-decimal space-y-1 pl-5 text-[12px] text-mint-ink">
+                          {normalizeLangkahMasak(
+                            selectedRun.drafResep.langkahMasak
+                          )
+                            .slice(0, 4)
+                            .map((s, i) => (
+                              <li key={i}>
+                                {s.judul ? `${s.judul}: ` : ""}
+                                {s.instruksi}
+                              </li>
+                            ))}
+                        </ol>
+                      )}
+                  </div>
+                )}
+
+                {/* Progressive Disclosure Accordion: Detail Proses Agen (Tool Calls) */}
+                {selectedRun.toolCalls && selectedRun.toolCalls.length > 0 && (
+                  <details className="rounded-[16px] border border-mint-outline bg-mint-card px-4 py-3 text-[12px]">
+                    <summary className="cursor-pointer select-none font-semibold text-mint-ink">
+                      Lihat Detail Proses Agen ({selectedRun.toolCalls.length}{" "}
+                      langkah)
+                    </summary>
+                    <ul className="mt-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      {selectedRun.toolCalls.map((tc, idx) => {
+                        const toolLabel =
+                          tc.namaTool ?? tc.name ?? tc.tool ?? `step-${idx + 1}`;
+                        const ms = tc.durasiMs ?? tc.durationMs;
+                        return (
+                          <li
+                            key={`${tc.id ?? toolLabel}-${idx}`}
+                            className="flex items-center justify-between gap-2 rounded-[10px] bg-mint-subtle px-3 py-1.5"
+                          >
+                            <span className="truncate font-mono text-[11px] font-semibold text-mint-ink">
+                              {toolLabel}
+                            </span>
+                            <span className="shrink-0 text-[11px] text-mint-muted">
+                              {tc.status ?? "ok"}
+                              {ms !== undefined ? ` · ${ms}ms` : ""}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </details>
+                )}
+              </div>
+
+              {/* Fixed Bottom Action Bar */}
+              {selectedRun.status !== "running" && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mint-outline pt-3">
+                  <span className="text-[12px] text-mint-muted">
+                    {planSiapEvaluasi
+                      ? "Menu sudah diterapkan ke Menu Harian dan siap dievaluasi."
+                      : "Setujui rencana ini agar masuk ke Menu Harian warung."}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={
+                        applyingPlan ||
+                        planSiapEvaluasi ||
+                        (isAuthenticated && !isOwner)
+                      }
+                      onClick={() => void handleTerapkanRencana()}
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint px-5 text-[13px] font-bold text-mint-ink hover:bg-spring-mint-hover disabled:opacity-55"
+                    >
+                      {applyingPlan ? (
+                        <CircleNotch
+                          size={15}
+                          weight="bold"
+                          aria-hidden="true"
+                          className="animate-spin"
+                        />
+                      ) : (
+                        <CheckCircle
+                          size={15}
+                          weight="bold"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>
+                        {planSiapEvaluasi
+                          ? "Rencana Diterapkan · Siap Evaluasi"
+                          : "Terima & Terapkan Rencana"}
+                      </span>
+                    </button>
+
+                    {planSiapEvaluasi && (
+                      <Link
+                        to="/evaluasi"
+                        onClick={onClose}
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover"
+                      >
+                        <span>Buka Evaluasi Harian</span>
+                        <ArrowSquareOut
+                          size={13}
+                          weight="bold"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+        {/* State C: Form Rencana Baru + Riwayat (2 kolom rapi) */}
+        {activeTab === "rencana" && !selectedRun && (
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-1.5 md:grid-cols-12">
           {/* Left: Trigger form */}
           <form
@@ -1015,258 +1296,32 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
             </button>
           </form>
 
-          {/* Right: Run history & toolCalls inspection */}
+          {/* Right: Riwayat Rencana Harian */}
           <div className="flex flex-col gap-3 rounded-[20px] border border-mint-outline bg-mint-subtle p-4 md:col-span-6">
-            <h3 className="font-display text-[16px] font-bold text-mint-ink">
-              Riwayat &amp; Ringkasan Tool Calls
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-[16px] font-bold text-mint-ink">
+                Riwayat Rencana Harian
+              </h3>
+              {displayedRuns.length > 0 && (
+                <span className="rounded-full bg-mint-card px-2.5 py-0.5 text-[11px] font-semibold text-mint-muted">
+                  {displayedRuns.length} riwayat
+                </span>
+              )}
+            </div>
 
-            {selectedRun ? (
-              <div className="flex flex-col gap-2.5 rounded-[16px] border border-mint-ink bg-mint-card p-3.5 text-[12px]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-mint-ink">
-                    Status: {selectedRun.status ?? "selesai"} (
-                    {selectedRun.mode ?? mode})
-                  </span>
-                  {selectedRun.status === "running" && (
-                    <button
-                      type="button"
-                      onClick={() => void handleCancelRun(selectedRun.id)}
-                      className="inline-flex items-center gap-1 rounded-full border border-mint-ink px-2.5 py-0.5 text-[11px] font-semibold text-mint-ink"
-                    >
-                      <StopCircle size={13} weight="bold" aria-hidden="true" />
-                      <span>Batalkan</span>
-                    </button>
-                  )}
-                </div>
-
-                {selectedRun.ringkasan && (
-                  <p className="whitespace-pre-line leading-relaxed text-mint-ink">
-                    {selectedRun.ringkasan}
-                  </p>
-                )}
-
-                {/* Output HPP Perencanaan */}
-                {selectedRun.hppPerencanaan && (
-                  <div className="flex flex-col gap-2 rounded-[12px] border border-mint-outline bg-mint-subtle p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-mint-ink">
-                        HPP &amp; Margin Perencanaan
-                      </span>
-                      {selectedRun.hppPerencanaan.marginDapatDihitung ===
-                        false && (
-                        <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                          Margin belum dapat dihitung
-                        </span>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="rounded-[10px] bg-mint-card p-2">
-                        <span className="block text-[10px] text-mint-muted">
-                          HPP / Porsi
-                        </span>
-                        <strong className="text-[13px] tabular-nums text-mint-ink">
-                          {selectedRun.hppPerencanaan.hppPerPorsiRp != null
-                            ? formatRupiah(
-                                selectedRun.hppPerencanaan.hppPerPorsiRp
-                              )
-                            : "-"}
-                        </strong>
-                      </div>
-                      <div className="rounded-[10px] bg-mint-card p-2">
-                        <span className="block text-[10px] text-mint-muted">
-                          Total Modal
-                        </span>
-                        <strong className="text-[13px] tabular-nums text-mint-ink">
-                          {selectedRun.hppPerencanaan.totalModalRp != null
-                            ? formatRupiah(
-                                selectedRun.hppPerencanaan.totalModalRp
-                              )
-                            : "-"}
-                        </strong>
-                      </div>
-                      <div className="rounded-[10px] border border-mint-ink bg-spring-mint/60 p-2">
-                        <span className="block text-[10px] text-mint-ink">
-                          Saran Harga Jual
-                        </span>
-                        <strong className="text-[13px] tabular-nums text-mint-ink">
-                          {selectedRun.hppPerencanaan.saranHargaJualRp != null
-                            ? formatRupiah(
-                                selectedRun.hppPerencanaan.saranHargaJualRp
-                              )
-                            : "-"}
-                        </strong>
-                      </div>
-                      <div className="rounded-[10px] bg-mint-card p-2">
-                        <span className="block text-[10px] text-mint-muted">
-                          Estimasi Margin
-                        </span>
-                        <strong className="text-[13px] tabular-nums text-mint-ink">
-                          {selectedRun.hppPerencanaan.marginDapatDihitung ===
-                          false
-                            ? "Belum terhitung"
-                            : selectedRun.hppPerencanaan.marginPct != null
-                              ? `${selectedRun.hppPerencanaan.marginPct}%`
-                              : "-"}
-                        </strong>
-                      </div>
-                    </div>
-                    {(selectedRun.hppPerencanaan.peringatan ||
-                      selectedRun.hppPerencanaan.alasan) && (
-                      <p className="text-[11px] text-amber-800">
-                        {selectedRun.hppPerencanaan.peringatan ??
-                          selectedRun.hppPerencanaan.alasan}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* Output Draf Resep & Foto Referensi */}
-                {(selectedRun.drafResep || fotoRefBlobUrl) && (
-                  <div className="flex flex-col gap-2 rounded-[12px] border border-mint-outline bg-mint-subtle p-3">
-                    <div className="flex items-start gap-3">
-                      {fotoRefBlobUrl && (
-                        <img
-                          src={fotoRefBlobUrl}
-                          alt="Foto referensi menu agen"
-                          className="h-16 w-16 shrink-0 rounded-[10px] border border-mint-outline object-cover"
-                        />
-                      )}
-                      {selectedRun.drafResep && (
-                        <div className="min-w-0 flex-1">
-                          <div className="font-display text-[14px] font-bold text-mint-ink">
-                            {selectedRun.drafResep.namaMenu}
-                          </div>
-                          {selectedRun.drafResep.deskripsi && (
-                            <p className="mt-0.5 text-[11px] text-mint-muted">
-                              {selectedRun.drafResep.deskripsi}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                    {selectedRun.drafResep?.langkahMasak &&
-                      normalizeLangkahMasak(selectedRun.drafResep.langkahMasak)
-                        .length > 0 && (
-                        <ol className="list-decimal space-y-0.5 pl-4 text-[11px] text-mint-ink">
-                          {normalizeLangkahMasak(
-                            selectedRun.drafResep.langkahMasak
-                          )
-                            .slice(0, 4)
-                            .map((s, i) => (
-                              <li key={i}>
-                                {s.judul ? `${s.judul}: ` : ""}
-                                {s.instruksi}
-                              </li>
-                            ))}
-                        </ol>
-                      )}
-                  </div>
-                )}
-
-                {/* Tombol Terima & Terapkan Rencana */}
-                {selectedRun.status !== "menunggu_jawaban" &&
-                  selectedRun.status !== "running" && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mint-outline pt-2.5">
-                      <button
-                        type="button"
-                        disabled={
-                          applyingPlan ||
-                          planSiapEvaluasi ||
-                          (isAuthenticated && !isOwner)
-                        }
-                        onClick={() => void handleTerapkanRencana()}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-bold text-mint-ink hover:bg-spring-mint-hover disabled:opacity-55"
-                      >
-                        {applyingPlan ? (
-                          <CircleNotch
-                            size={14}
-                            weight="bold"
-                            aria-hidden="true"
-                            className="animate-spin"
-                          />
-                        ) : (
-                          <CheckCircle
-                            size={14}
-                            weight="bold"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span>
-                          {planSiapEvaluasi
-                            ? "Rencana Diterapkan · Siap Evaluasi"
-                            : "Terima & Terapkan Rencana"}
-                        </span>
-                      </button>
-
-                      {planSiapEvaluasi && (
-                        <Link
-                          to="/evaluasi"
-                          onClick={onClose}
-                          className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-mint-ink px-3.5 text-[11px] font-semibold text-mint-on-dark"
-                        >
-                          <span>Buka Evaluasi Harian</span>
-                          <ArrowSquareOut
-                            size={12}
-                            weight="bold"
-                            aria-hidden="true"
-                          />
-                        </Link>
-                      )}
-                    </div>
-                  )}
-
-                {extractRunApprovalCount(selectedRun) > 0 && (
-                  <div className="rounded-[10px] bg-spring-mint/60 px-2.5 py-1.5 font-semibold text-mint-ink">
-                    {extractRunApprovalCount(selectedRun)} draf approval masuk ke
-                    Gerbang Pemilik.
-                  </div>
-                )}
-
-                {selectedRun.toolCalls && selectedRun.toolCalls.length > 0 && (
-                  <div className="flex flex-col gap-1.5 border-t border-mint-outline pt-2">
-                    <span className="font-bold text-mint-muted">
-                      Tool Calls ({selectedRun.toolCalls.length}):
-                    </span>
-                    <ul className="flex max-h-[160px] flex-col gap-1 overflow-y-auto">
-                      {selectedRun.toolCalls.map((tc, idx) => {
-                        const toolLabel =
-                          tc.namaTool ?? tc.name ?? tc.tool ?? `step-${idx + 1}`;
-                        const ms = tc.durasiMs ?? tc.durationMs;
-                        return (
-                          <li
-                            key={`${tc.id ?? toolLabel}-${idx}`}
-                            className="flex items-center justify-between gap-2 rounded-[10px] bg-mint-subtle px-2.5 py-1.5"
-                          >
-                            <span className="truncate font-mono text-[11px] font-semibold text-mint-ink">
-                              {toolLabel}
-                            </span>
-                            <span className="shrink-0 text-[11px] text-mint-muted">
-                              {tc.status ?? "ok"}
-                              {ms !== undefined ? ` · ${ms}ms` : ""}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            ) : loadingDetail ? (
+            {loadingDetail ? (
               <div className="flex items-center gap-2 text-[13px] text-mint-muted">
                 <CircleNotch
                   size={16}
                   className="animate-spin"
                   aria-hidden="true"
                 />
-                <span>Memuat detail eksekusi...</span>
+                <span>Memuat detail rencana...</span>
               </div>
-            ) : null}
-
-            {displayedRuns.length === 0 ? (
+            ) : displayedRuns.length === 0 ? (
               <p className="text-[13px] text-mint-muted">
-                Belum ada riwayat eksekusi. Klik tombol Jalankan Agen di sebelah
-                kiri untuk melihat hasil dan daftar toolCalls.
+                Belum ada riwayat rencana. Isi formulir di sebelah kiri lalu
+                klik Jalankan Agen Sekarang.
               </p>
             ) : (
               <ul className="flex flex-col gap-2">
@@ -1275,17 +1330,13 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                     <button
                       type="button"
                       onClick={() => void handleInspectRun(run)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-[14px] border px-3 py-2 text-left text-[12px] transition-colors ${
-                        selectedRun?.id === run.id
-                          ? "border-mint-ink bg-mint-card"
-                          : "border-mint-outline bg-mint-card/70 hover:bg-mint-card"
-                      }`}
+                      className="flex w-full items-center justify-between gap-2 rounded-[14px] border border-mint-outline bg-mint-card px-3.5 py-2.5 text-left text-[12px] transition-colors hover:border-mint-ink"
                     >
                       <span className="min-w-0 truncate font-semibold text-mint-ink">
                         {run.pemicu || run.tujuan || run.tanggal || run.id}
                       </span>
-                      <span className="shrink-0 rounded-full bg-mint-subtle px-2 py-0.5 text-[11px] font-bold text-mint-ink">
-                        {run.status ?? "selesai"}
+                      <span className="shrink-0 rounded-full bg-mint-subtle px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
+                        {formatRunStatusLabel(run.status)}
                       </span>
                     </button>
                   </li>

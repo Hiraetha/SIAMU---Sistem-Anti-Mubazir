@@ -1831,7 +1831,7 @@ export function OperationsPage() {
 
           {/* TAB 4: MASTER DATA & HPP SNAPSHOT */}
           {activeTab === "master" && (
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+            <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
               {/* Master Bahan */}
               <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]">
                 <div className="flex flex-col gap-0.5">

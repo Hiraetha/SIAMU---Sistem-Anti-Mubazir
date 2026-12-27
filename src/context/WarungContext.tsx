@@ -333,10 +333,25 @@ export function WarungProvider({ children }: { children: ReactNode }) {
         approvalRes.status === "fulfilled"
           ? extractArray(approvalRes.value)
           : [];
-      const approvals =
+      let approvals =
         approvalsFromEndpoint.length > 0
           ? approvalsFromEndpoint
           : (dashboard?.approval?.menungguList ?? []);
+
+      // Fallback bila backend menyimpan status dengan kapitalisasi berbeda (mis. "MENUNGGU")
+      if (approvals.length === 0) {
+        try {
+          const allRes = await approvalApi.list();
+          const allList = extractArray(allRes);
+          approvals = allList.filter((item) =>
+            String(item.status ?? "")
+              .toLowerCase()
+              .includes("menunggu")
+          );
+        } catch {
+          // Biarkan kosong jika endpoint list tanpa filter tidak tersedia
+        }
+      }
       const runs =
         agentRes.status === "fulfilled"
           ? extractArray(agentRes.value)

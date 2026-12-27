@@ -16,12 +16,13 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useWarung } from "../context/WarungContext";
 import { getFriendlyErrorMessage } from "../lib/apiClient";
-import { WARUNG_PROFILE, formatRupiah } from "../data/warungSeed";
+import { formatRupiah } from "../data/warungSeed";
 
 export function PublicMenuPage() {
   const { isOwner } = useAuth();
   const {
     dataSource,
+    warungProfile,
     recipes,
     publishGate,
     liveDashboard,
@@ -67,8 +68,15 @@ export function PublicMenuPage() {
       (r, idx) =>
         `${idx + 1}. ${r.nama} : ${formatRupiah(r.hargaJualSaatIni)} (${r.porsiTarget} porsi)`
     );
-    return `${title}\n${WARUNG_PROFILE.nama}\n\n${lines.join("\n")}\n\nAlamat: ${WARUNG_PROFILE.alamat}\nBuka: ${WARUNG_PROFILE.jamBuka}`;
-  }, [publishedKonten?.teksSiapSalin, publishGate.judulPromo, publishedRecipes]);
+    return `${title}\n${warungProfile.nama}\n\n${lines.join("\n")}\n\nAlamat: ${warungProfile.alamat}\nBuka: ${warungProfile.jamBuka}`;
+  }, [
+    publishedKonten?.teksSiapSalin,
+    publishGate.judulPromo,
+    publishedRecipes,
+    warungProfile.alamat,
+    warungProfile.jamBuka,
+    warungProfile.nama,
+  ]);
 
   const handleMarkTerbit = async () => {
     if (!publishedKonten?.kontenId || !isOwner) return;
@@ -136,7 +144,7 @@ export function PublicMenuPage() {
             </Link>
 
             <span className="inline-flex items-center gap-2 rounded-full border border-mint-outline bg-mint-card px-3.5 py-1.5 text-[13px] font-semibold text-mint-ink">
-              <span>Menu Publik · {WARUNG_PROFILE.nama}</span>
+              <span>Menu Publik · {warungProfile.nama}</span>
             </span>
           </div>
 
@@ -156,7 +164,11 @@ export function PublicMenuPage() {
               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-4 py-2 text-[14px] font-semibold text-mint-ink transition-colors duration-150 hover:bg-mint-subtle active:scale-[0.985] motion-reduce:transform-none"
             >
               <SquaresFour size={16} weight="bold" aria-hidden="true" />
-              <span>Buka Dashboard Demo</span>
+              <span>
+                {dataSource === "live"
+                  ? "Kembali ke Dashboard"
+                  : "Buka Dashboard Demo"}
+              </span>
             </Link>
           </nav>
         </header>
@@ -198,8 +210,8 @@ export function PublicMenuPage() {
                 className="shrink-0 text-mint-ink"
               />
               <span>
-                {WARUNG_PROFILE.nama} · {WARUNG_PROFILE.alamat} · Buka{" "}
-                {WARUNG_PROFILE.jamBuka}
+                {warungProfile.nama} · {warungProfile.alamat} · Buka{" "}
+                {warungProfile.jamBuka}
               </span>
             </p>
           </div>
@@ -448,7 +460,7 @@ export function PublicMenuPage() {
         {/* 4. Minimal Footer */}
         <footer className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] font-medium text-mint-muted">
           <span>SIAMU · Menu Publik Harian Anti-Limbah</span>
-          <span>Disusun harian dari stok segar {WARUNG_PROFILE.nama}</span>
+          <span>Disusun harian dari stok segar {warungProfile.nama}</span>
         </footer>
       </div>
     </div>

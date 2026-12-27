@@ -449,7 +449,7 @@ export function DashboardPage() {
               )}
               <span>
                 {dataSource === "live" && user
-                  ? `Live API · ${user.nama} (${user.peran === "pemilik" ? "Pemilik" : "Staf"})${lastSyncedAt ? ` · ${lastSyncedAt}` : ""}`
+                  ? `Live · ${user.nama} (${user.peran === "pemilik" ? "Pemilik" : "Staf"})${lastSyncedAt ? ` · ${lastSyncedAt}` : ""}`
                   : `Demo Langsung · ${WARUNG_PROFILE.nama}`}
               </span>
             </span>

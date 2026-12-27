@@ -59,6 +59,7 @@ export function OperationsPage() {
   const { user, isAuthenticated, isOwner, logout } = useAuth();
   const {
     loadingLive,
+    warungProfile,
     ingredients,
     recipes,
     suppliers,
@@ -101,9 +102,7 @@ export function OperationsPage() {
   const [allowPartial, setAllowPartial] = useState(false);
   const [kontenKanal, setKontenKanal] = useState<KontenKanal>("wa");
   const [kontenGaya, setKontenGaya] = useState("ramah");
-  const [kontenTeks, setKontenTeks] = useState(
-    `Menu spesial anti-limbah hari ini di ${WARUNG_PROFILE.nama}! Ayam Suwir Kemangi Rp 16.000 dan Oseng Tempe Cabai Hijau Rp 8.000, fresh dimasak pagi ini.`
-  );
+  const [kontenTeks, setKontenTeks] = useState("");
   const [lastKonten, setLastKonten] = useState<KontenMenuDto | null>(null);
 
   // Tab 3: Restock & PO
@@ -283,6 +282,19 @@ export function OperationsPage() {
           hargaJual: r.hargaJualSaatIni,
           targetPorsi: r.porsiTarget,
         }));
+
+  // Isi default teks siaran secara dinamis dari menu harian aktif & profil warung
+  useEffect(() => {
+    if (kontenTeks.trim()) return;
+    if (dailyMenuItems.length === 0) return;
+    const summaryMenus = dailyMenuItems
+      .slice(0, 3)
+      .map((item) => `${item.nama} ${formatRupiah(item.hargaJual)}`)
+      .join(", ");
+    setKontenTeks(
+      `Menu spesial anti-limbah hari ini di ${warungProfile.nama}! ${summaryMenus}, fresh dimasak pagi ini.`
+    );
+  }, [dailyMenuItems, kontenTeks, warungProfile.nama]);
 
   /* --- Tab 1 Handlers --- */
   const handleMutasiSubmit = (e: FormEvent) => {

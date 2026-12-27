@@ -466,7 +466,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
             ? [
                 {
                   judul: "Tren Menu Rumahan Hemat & Cepat Saji 2026",
-                  url: "https://siamu.local/demo-riset",
+                  url: "https://panelharga.badanpangan.go.id",
                   ringkasan:
                     "Menu lauk tumisan beraroma kemangi memiliki daya tarik tinggi di segmen makan siang Rp 15.000-18.000.",
                 },

@@ -14,6 +14,7 @@ import {
   INITIAL_PUBLISH_GATE,
   INITIAL_RECIPES,
   INITIAL_SUPPLIERS,
+  WARUNG_PROFILE,
   type GateStatus,
   type IngredientItem,
   type MenuPublishGateState,
@@ -31,6 +32,7 @@ import {
   hppApi,
   kontenMenuApi,
   menuApi,
+  pengaturanApi,
   stokApi,
   supplierApi,
   type AgentRunDto,
@@ -73,12 +75,19 @@ export interface PublishedKontenState {
   terbitConfirmed?: boolean;
 }
 
+export interface WarungProfileInfo {
+  nama: string;
+  alamat: string;
+  jamBuka: string;
+}
+
 interface WarungContextValue {
   /** Active data mode: live backend when authenticated & reachable, demo seed otherwise */
   dataSource: "live" | "demo";
   loadingLive: boolean;
   liveError: string;
   lastSyncedAt: string | null;
+  warungProfile: WarungProfileInfo;
 
   /** Unified UI collections (adapted from live backend or demo seed) */
   ingredients: IngredientItem[];
@@ -205,6 +214,8 @@ export function WarungProvider({ children }: { children: ReactNode }) {
     {}
   );
   const [liveHppMethod, setLiveHppMethod] = useState<HppMethod>("FEFO_BATCH");
+  const [liveWarungProfile, setLiveWarungProfile] =
+    useState<WarungProfileInfo | null>(null);
 
   const [liveIngredientsAdapted, setLiveIngredientsAdapted] = useState<
     IngredientItem[]
@@ -258,6 +269,7 @@ export function WarungProvider({ children }: { children: ReactNode }) {
         supplierRes,
         approvalRes,
         agentRes,
+        pengaturanRes,
       ] = await Promise.allSettled([
         dashboardApi.getSummary(today),
         stokApi.summary(today),
@@ -267,6 +279,7 @@ export function WarungProvider({ children }: { children: ReactNode }) {
         supplierApi.list({ limit: 100 }),
         approvalApi.list("menunggu"),
         isOwner ? agentApi.listRuns(15) : Promise.resolve([]),
+        pengaturanApi.getAll(),
       ]);
 
       const anySuccess = [
@@ -343,6 +356,18 @@ export function WarungProvider({ children }: { children: ReactNode }) {
       setLiveAgentRuns(runs);
       setLiveHppMap(hppRecord);
 
+      if (pengaturanRes.status === "fulfilled" && pengaturanRes.value) {
+        const cfg = pengaturanRes.value as Record<string, unknown>;
+        const nama = String(cfg.namaWarung ?? cfg.nama ?? "").trim();
+        const alamat = String(cfg.alamatWarung ?? cfg.alamat ?? "").trim();
+        const jamBuka = String(cfg.jamBuka ?? "").trim();
+        setLiveWarungProfile({
+          nama: nama || WARUNG_PROFILE.nama,
+          alamat: alamat || WARUNG_PROFILE.alamat,
+          jamBuka: jamBuka || WARUNG_PROFILE.jamBuka,
+        });
+      }
+
       setLiveIngredientsAdapted(
         adaptLiveIngredients(stokItems, batches, bahanList)
       );
@@ -374,6 +399,7 @@ export function WarungProvider({ children }: { children: ReactNode }) {
       setLiveSuppliers([]);
       setLiveAgentRuns([]);
       setLiveHppMap({});
+      setLiveWarungProfile(null);
       setLiveIngredientsAdapted([]);
       setLiveRecipesAdapted([]);
       setLiveSuppliersAdapted([]);
@@ -503,6 +529,10 @@ export function WarungProvider({ children }: { children: ReactNode }) {
       loadingLive,
       liveError,
       lastSyncedAt,
+      warungProfile:
+        dataSource === "live" && liveWarungProfile
+          ? liveWarungProfile
+          : WARUNG_PROFILE,
       ingredients: effectiveIngredients,
       recipes: effectiveRecipes,
       suppliers: effectiveSuppliers,
@@ -678,6 +708,7 @@ export function WarungProvider({ children }: { children: ReactNode }) {
     liveHppMethod,
     liveMenus,
     liveSuppliers,
+    liveWarungProfile,
     loadingLive,
     markKontenTerbit,
     publishedKonten,

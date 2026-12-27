@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   BookOpenText,
   CircleNotch,
@@ -41,16 +42,24 @@ export function MenuAiDetailPanel({
     setLocalDeskripsi(menu?.deskripsi ?? "");
     setLocalEstimasi(menu?.estimasiMenit ?? null);
     setLocalSteps(normalizeLangkahMasak(menu?.langkahMasak));
+  }, [menu?.id, menu?.deskripsi, menu?.estimasiMenit, menu?.langkahMasak]);
+
+  useEffect(() => {
     setModalOpen(false);
-  }, [menu]);
+  }, [menu?.id]);
 
   useEffect(() => {
     if (!modalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setModalOpen(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
   }, [modalOpen]);
 
   const handleGenerateLangkahMasak = async () => {
@@ -161,17 +170,19 @@ export function MenuAiDetailPanel({
         </div>
       </div>
 
-      {/* Pop-up Modal Panduan Memasak */}
-      {modalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-panduan-masak-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-mint-ink/45 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setModalOpen(false);
-          }}
-        >
+      {/* Pop-up Modal Panduan Memasak (Portal ke document.body agar selalu menempel di viewport) */}
+      {modalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-panduan-masak-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-mint-ink/45 p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setModalOpen(false);
+            }}
+          >
           <div className="dash-fade flex max-h-[85dvh] w-full max-w-[640px] flex-col gap-4 overflow-hidden rounded-tl-[8px] rounded-tr-[36px] rounded-br-[36px] rounded-bl-[36px] border border-mint-ink bg-mint-card p-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:p-6">
             <header className="flex items-start justify-between gap-3 border-b border-mint-outline pb-3">
               <div className="flex flex-col gap-1">
@@ -273,8 +284,9 @@ export function MenuAiDetailPanel({
               </button>
             </footer>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </>
   );
 }

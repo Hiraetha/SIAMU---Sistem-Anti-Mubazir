@@ -67,18 +67,219 @@ function getStockTag(item: IngredientItem): {
   return { label: "Aman", highlighted: false };
 }
 
-function getApprovalLabel(item: ApprovalDto): string {
-  const kind = (item.jenisAksi ?? item.tipe ?? item.entitas ?? "").toLowerCase();
-  if (kind.includes("pesanan") || kind.includes("po")) {
-    return "Gerbang 1 · PO Supplier";
+function describeApprovalItem(
+  item: ApprovalDto,
+  lookups: {
+    menus: Array<{ id: string; nama: string; hargaJual?: number }>;
+    suppliers: Array<{ id: string; nama: string }>;
+    bahan: Array<{ id: string; nama: string; satuanDasar?: string }>;
   }
-  if (kind.includes("harga")) {
-    return "Gerbang 2 · Harga Jual";
+): { gateLabel: string; title: string; details: string[] } {
+  const snap: Record<string, unknown> =
+    (item.payloadSnapshot && typeof item.payloadSnapshot === "object"
+      ? item.payloadSnapshot
+      : item.payload && typeof item.payload === "object"
+        ? item.payload
+        : item.detail && typeof item.detail === "object"
+          ? item.detail
+          : {}) as Record<string, unknown>;
+
+  const rawKind = [
+    item.jenisAksi,
+    item.jenis,
+    item.aksi,
+    item.tipe,
+    item.entitas,
+    item.targetTipe,
+    item.objekTipe,
+  ]
+    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    .join(" ")
+    .toLowerCase();
+
+  const str = (key: string): string => {
+    const v = snap[key];
+    return typeof v === "string" ? v.trim() : "";
+  };
+  const num = (key: string): number | null => {
+    const v = snap[key];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) {
+      return Number(v);
+    }
+    return null;
+  };
+
+  const hasPoKeys = Boolean(
+    str("supplierId") ||
+      str("supplierNama") ||
+      Array.isArray(snap.items) ||
+      num("totalRp") !== null
+  );
+  const hasHargaKeys = Boolean(
+    num("hargaBaru") !== null ||
+      num("hargaLama") !== null ||
+      str("menuId") && num("hargaBaru") !== null
+  );
+  const hasKontenKeys = Boolean(
+    str("kanal") ||
+      str("teks") ||
+      str("teksSiapSalin") ||
+      str("kontenId")
+  );
+
+  const isPo =
+    rawKind.includes("pesanan") ||
+    rawKind.includes("po") ||
+    rawKind.includes("restock") ||
+    (!rawKind && hasPoKeys);
+  const isHarga =
+    rawKind.includes("harga") || (!rawKind && !isPo && hasHargaKeys);
+  const isKonten =
+    rawKind.includes("konten") ||
+    rawKind.includes("publikasi") ||
+    rawKind.includes("terbit") ||
+    (!rawKind && !isPo && !isHarga && hasKontenKeys);
+
+  const details: string[] = [];
+
+  if (isPo) {
+    const supId = str("supplierId");
+    const supNama =
+      str("supplierNama") ||
+      str("namaSupplier") ||
+      lookups.suppliers.find((s) => s.id === supId)?.nama ||
+      "";
+    const total =
+      num("totalRp") ?? num("grandTotal") ?? num("total") ?? num("subtotal");
+    const itemsArr = Array.isArray(snap.items)
+      ? (snap.items as Array<Record<string, unknown>>)
+      : [];
+
+    if (supNama) details.push(`Supplier: ${supNama}`);
+    if (itemsArr.length > 0) {
+      const first = itemsArr[0];
+      const firstBahanId =
+        typeof first?.bahanId === "string" ? first.bahanId : "";
+      const firstNama =
+        (typeof first?.namaBahan === "string" && first.namaBahan) ||
+        (typeof first?.bahanNama === "string" && first.bahanNama) ||
+        lookups.bahan.find((b) => b.id === firstBahanId)?.nama ||
+        "";
+      const qty = first?.qty !== undefined ? String(first.qty) : "";
+      const sat = typeof first?.satuan === "string" ? first.satuan : "";
+      if (firstNama) {
+        details.push(
+          itemsArr.length > 1
+            ? `${firstNama} ${qty} ${sat} (+${itemsArr.length - 1} item lain)`.trim()
+            : `Item: ${firstNama} ${qty} ${sat}`.trim()
+        );
+      } else {
+        details.push(`Jumlah item: ${itemsArr.length} bahan`);
+      }
+    }
+    if (total !== null && total > 0) {
+      details.push(`Estimasi Total: ${formatRupiah(total)}`);
+    }
+
+    const title =
+      item.ringkasan ||
+      item.judul ||
+      item.deskripsi ||
+      item.alasan ||
+      (supNama
+        ? `Persetujuan PO ke ${supNama}`
+        : `Persetujuan PO Supplier (#${item.id.slice(0, 6)})`);
+
+    return { gateLabel: "Gerbang 1 · PO Supplier", title, details };
   }
-  if (kind.includes("konten") || kind.includes("publikasi")) {
-    return "Gerbang 3 · Publikasi";
+
+  if (isHarga) {
+    const menuId = str("menuId") || str("resepId");
+    const matchedMenu = lookups.menus.find((m) => m.id === menuId);
+    const menuNama =
+      str("menuNama") || str("namaMenu") || matchedMenu?.nama || "";
+    const hargaLama = num("hargaLama") ?? matchedMenu?.hargaJual ?? null;
+    const hargaBaru = num("hargaBaru");
+    const alasan = str("alasan") || item.alasan || "";
+
+    if (menuNama) details.push(`Menu: ${menuNama}`);
+    if (hargaBaru !== null) {
+      details.push(
+        hargaLama !== null
+          ? `Harga: ${formatRupiah(hargaLama)} → ${formatRupiah(hargaBaru)}`
+          : `Harga Baru: ${formatRupiah(hargaBaru)}`
+      );
+    }
+    if (alasan && alasan !== item.ringkasan) details.push(`Alasan: ${alasan}`);
+
+    const title =
+      item.ringkasan ||
+      item.judul ||
+      item.deskripsi ||
+      (menuNama
+        ? `Usulan Ubah Harga: ${menuNama}`
+        : `Usulan Perubahan Harga (#${item.id.slice(0, 6)})`);
+
+    return { gateLabel: "Gerbang 2 · Harga Jual", title, details };
   }
-  return item.jenisAksi || item.entitas || "Approval Pemilik";
+
+  if (isKonten) {
+    const kanalRaw = str("kanal").toLowerCase();
+    const kanalLabel =
+      kanalRaw === "wa"
+        ? "WhatsApp"
+        : kanalRaw === "story"
+          ? "Instagram Story"
+          : kanalRaw
+            ? kanalRaw.toUpperCase()
+            : "";
+    const teks = str("teksSiapSalin") || str("teks");
+    if (kanalLabel) details.push(`Kanal: ${kanalLabel}`);
+    if (teks) {
+      details.push(teks.length > 96 ? `${teks.slice(0, 96)}...` : teks);
+    }
+
+    const title =
+      item.ringkasan ||
+      item.judul ||
+      item.deskripsi ||
+      item.alasan ||
+      (kanalLabel
+        ? `Publikasi Menu ke ${kanalLabel}`
+        : `Publikasi Konten Menu (#${item.id.slice(0, 6)})`);
+
+    return { gateLabel: "Gerbang 3 · Publikasi", title, details };
+  }
+
+  // Fallback untuk aksi lain: tampilkan field human-readable dari payloadSnapshot
+  for (const [k, v] of Object.entries(snap)) {
+    if (details.length >= 3) break;
+    if (
+      k.toLowerCase().includes("id") ||
+      k.toLowerCase().includes("hash") ||
+      v === null ||
+      v === undefined
+    ) {
+      continue;
+    }
+    if (typeof v === "string" && v.trim()) {
+      details.push(`${k}: ${v.length > 60 ? `${v.slice(0, 60)}...` : v}`);
+    } else if (typeof v === "number") {
+      details.push(`${k}: ${v}`);
+    }
+  }
+
+  const fallbackGate =
+    item.jenisAksi || item.jenis || item.aksi || item.entitas || "Approval Pemilik";
+  const title =
+    item.ringkasan ||
+    item.judul ||
+    item.deskripsi ||
+    item.alasan ||
+    `Persetujuan ${fallbackGate} (#${item.id.slice(0, 6)})`;
+
+  return { gateLabel: fallbackGate, title, details };
 }
 
 export function DashboardPage() {
@@ -98,6 +299,9 @@ export function DashboardPage() {
     priceProposals,
     publishGate,
     liveApprovals,
+    liveBahan,
+    liveMenus,
+    liveSuppliers,
     liveHppMethod,
     syncFromBackend,
     calculateLiveHpp,
@@ -1289,6 +1493,19 @@ export function DashboardPage() {
                   ) : (
                     liveApprovals.map((item) => {
                       const isBusy = approvalBusyId === item.id;
+                      const info = describeApprovalItem(item, {
+                        menus: liveMenus,
+                        suppliers: liveSuppliers,
+                        bahan: liveBahan,
+                      });
+                      const statusLabel =
+                        item.status === "menunggu"
+                          ? "Menunggu"
+                          : item.status === "disetujui"
+                            ? "Disetujui"
+                            : item.status === "ditolak"
+                              ? "Ditolak"
+                              : item.status;
                       return (
                         <div
                           key={item.id}
@@ -1296,18 +1513,29 @@ export function DashboardPage() {
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11px] font-bold uppercase tracking-wide text-mint-muted">
-                              {getApprovalLabel(item)}
+                              {info.gateLabel}
                             </span>
                             <span className="rounded-full border border-mint-outline bg-mint-card px-2 py-0.5 text-[11px] font-bold text-mint-ink">
-                              {item.status}
+                              {statusLabel}
                             </span>
                           </div>
 
                           <p className="text-[13px] font-semibold leading-snug text-mint-ink">
-                            {item.ringkasan ||
-                              item.alasan ||
-                              `Permintaan ${item.entitas ?? "aksi"} (${item.id.slice(0, 8)})`}
+                            {info.title}
                           </p>
+
+                          {info.details.length > 0 && (
+                            <ul className="flex flex-col gap-1 rounded-[12px] border border-mint-outline/80 bg-mint-card px-2.5 py-2 text-[11px] text-mint-muted">
+                              {info.details.map((line, idx) => (
+                                <li
+                                  key={`${item.id}-det-${idx}`}
+                                  className="leading-snug text-mint-ink"
+                                >
+                                  {line}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
 
                           <div className="grid grid-cols-3 gap-1.5">
                             <button

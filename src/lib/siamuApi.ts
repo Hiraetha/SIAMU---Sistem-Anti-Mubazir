@@ -238,14 +238,23 @@ export interface ImporStokDto {
 export interface ApprovalDto {
   id: string;
   jenisAksi?: string;
+  jenis?: string;
+  aksi?: string;
   tipe?: string;
   entitas?: string;
   entitasId?: string;
+  targetTipe?: string;
+  targetId?: string;
+  objekTipe?: string;
   status: ApprovalStatus;
+  judul?: string;
   ringkasan?: string;
+  deskripsi?: string;
   alasan?: string;
   catatan?: string | null;
   payloadSnapshot?: Record<string, unknown>;
+  payload?: Record<string, unknown>;
+  detail?: Record<string, unknown>;
   payloadHash?: string;
   expiresAt?: string;
   createdAt?: string;

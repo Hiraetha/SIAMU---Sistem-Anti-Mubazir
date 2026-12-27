@@ -138,6 +138,9 @@ export function OperationsPage() {
   const [resepBahanId, setResepBahanId] = useState("");
   const [resepQty, setResepQty] = useState("100");
   const [resepUnit, setResepUnit] = useState<BaseUnit>("gram");
+  const [editMenuNama, setEditMenuNama] = useState("");
+  const [editMenuKategori, setEditMenuKategori] = useState("Lauk Utama");
+  const [editMenuHarga, setEditMenuHarga] = useState("");
 
   const [newSupNama, setNewSupNama] = useState("");
   const [newSupWa, setNewSupWa] = useState("");
@@ -746,6 +749,88 @@ export function OperationsPage() {
     }, "Master menu baru berhasil ditambahkan.");
   };
 
+  const selectedMasterMenu = !resepMenuId
+    ? null
+    : !isDemoMode
+      ? (liveMenus.find((m) => m.id === resepMenuId) ?? null)
+      : (() => {
+          const demo = recipes.find((r) => r.id === resepMenuId);
+          if (!demo) return null;
+          return {
+            id: demo.id,
+            nama: demo.nama,
+            kategori: demo.kategori,
+            hargaJual: demo.hargaJualSaatIni,
+            version: 1,
+          };
+        })();
+
+  useEffect(() => {
+    if (!selectedMasterMenu) {
+      setEditMenuNama("");
+      setEditMenuKategori("Lauk Utama");
+      setEditMenuHarga("");
+      return;
+    }
+    setEditMenuNama(selectedMasterMenu.nama);
+    setEditMenuKategori(selectedMasterMenu.kategori || "Lauk Utama");
+    setEditMenuHarga(String(selectedMasterMenu.hargaJual ?? 0));
+  }, [
+    selectedMasterMenu?.id,
+    selectedMasterMenu?.nama,
+    selectedMasterMenu?.kategori,
+    selectedMasterMenu?.hargaJual,
+  ]);
+
+  const handleUpdateMenu = (e: FormEvent) => {
+    e.preventDefault();
+    clearFeedback();
+    if (!selectedMasterMenu) return;
+    if (!editMenuNama.trim()) {
+      setErrorMsg("Nama menu tidak boleh kosong.");
+      return;
+    }
+    if (isDemoMode) {
+      setSuccessMsg(
+        `Mode Demo: nama menu diubah menjadi "${editMenuNama.trim()}". Masuk sebagai Pemilik untuk menyimpan permanen.`
+      );
+      return;
+    }
+    void runAction(async () => {
+      await menuApi.update(
+        selectedMasterMenu.id,
+        selectedMasterMenu.version ?? 1,
+        {
+          nama: editMenuNama.trim(),
+          kategori: editMenuKategori.trim() || "Lauk Utama",
+          hargaJual: Number(editMenuHarga) || selectedMasterMenu.hargaJual,
+        }
+      );
+      await syncFromBackend();
+    }, `Menu berhasil diperbarui menjadi "${editMenuNama.trim()}".`);
+  };
+
+  const handleDeactivateMenu = () => {
+    clearFeedback();
+    if (!selectedMasterMenu) return;
+    if (isDemoMode) {
+      setSuccessMsg(
+        `Mode Demo: menu "${selectedMasterMenu.nama}" ditandai nonaktif.`
+      );
+      setResepMenuId("");
+      return;
+    }
+    void runAction(async () => {
+      await menuApi.update(
+        selectedMasterMenu.id,
+        selectedMasterMenu.version ?? 1,
+        { aktif: false }
+      );
+      setResepMenuId("");
+      await syncFromBackend();
+    }, `Menu "${selectedMasterMenu.nama}" berhasil dinonaktifkan.`);
+  };
+
   const handleCreateSupplier = (e: FormEvent) => {
     e.preventDefault();
     clearFeedback();
@@ -870,18 +955,18 @@ export function OperationsPage() {
             className="flex flex-wrap items-center gap-2"
           >
             <Link
-              to="/dashboard"
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-4 text-[13px] font-semibold text-mint-ink hover:bg-mint-subtle"
-            >
-              <SquaresFour size={15} weight="bold" aria-hidden="true" />
-              <span>Dashboard</span>
-            </Link>
-            <Link
               to="/menu-hari-ini"
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-4 text-[13px] font-semibold text-mint-ink hover:bg-mint-subtle"
             >
               <ArrowLeft size={15} weight="bold" aria-hidden="true" />
               <span>Menu Publik</span>
+            </Link>
+            <Link
+              to="/dashboard"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-4 text-[13px] font-semibold text-mint-ink hover:bg-mint-subtle"
+            >
+              <SquaresFour size={15} weight="bold" aria-hidden="true" />
+              <span>Dashboard</span>
             </Link>
             {isAuthenticated ? (
               <button
@@ -2218,6 +2303,86 @@ export function OperationsPage() {
                     </select>
                   </div>
 
+                  {selectedMasterMenu && (
+                    <form
+                      onSubmit={handleUpdateMenu}
+                      className="flex flex-col gap-2 rounded-[14px] border border-mint-outline bg-mint-card p-3"
+                    >
+                      <span className="text-[12px] font-bold text-mint-ink">
+                        Ubah Nama &amp; Detail Menu
+                      </span>
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor="edit-menu-nama"
+                          className="text-[11px] font-semibold text-mint-muted"
+                        >
+                          Nama Menu
+                        </label>
+                        <input
+                          id="edit-menu-nama"
+                          type="text"
+                          value={editMenuNama}
+                          onChange={(e) => setEditMenuNama(e.target.value)}
+                          placeholder="Nama menu baru"
+                          className="min-h-[36px] rounded-[10px] border border-mint-outline bg-mint-subtle px-2.5 text-[12px] font-medium text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="flex flex-col gap-1">
+                          <label
+                            htmlFor="edit-menu-kategori"
+                            className="text-[11px] font-semibold text-mint-muted"
+                          >
+                            Kategori
+                          </label>
+                          <input
+                            id="edit-menu-kategori"
+                            type="text"
+                            value={editMenuKategori}
+                            onChange={(e) =>
+                              setEditMenuKategori(e.target.value)
+                            }
+                            placeholder="Lauk Utama"
+                            className="min-h-[36px] rounded-[10px] border border-mint-outline bg-mint-subtle px-2.5 text-[12px] text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label
+                            htmlFor="edit-menu-harga"
+                            className="text-[11px] font-semibold text-mint-muted"
+                          >
+                            Harga Jual (Rp)
+                          </label>
+                          <input
+                            id="edit-menu-harga"
+                            type="number"
+                            min={1000}
+                            value={editMenuHarga}
+                            onChange={(e) => setEditMenuHarga(e.target.value)}
+                            className="min-h-[36px] rounded-[10px] border border-mint-outline bg-mint-subtle px-2.5 text-[12px] tabular-nums text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <button
+                          type="submit"
+                          disabled={busy || !canUseOwnerControls}
+                          className="min-h-[36px] flex-1 rounded-full bg-mint-ink px-3 text-[12px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-45"
+                        >
+                          Simpan Perubahan
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || !canUseOwnerControls}
+                          onClick={handleDeactivateMenu}
+                          className="min-h-[36px] rounded-full border border-red-200 bg-mint-card px-3 text-[12px] font-semibold text-red-600 hover:bg-red-50 disabled:opacity-45"
+                        >
+                          Nonaktifkan
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
                   <div className="flex flex-col gap-1">
                     <label
                       htmlFor="resep-bahan-select"
@@ -2313,27 +2478,9 @@ export function OperationsPage() {
                   </button>
                 </div>
 
-                {/* Detail AI Menu: Buat Panduan Masak & Foto Menu AI */}
+                {/* Detail AI Menu: Buat Panduan Masak */}
                 <MenuAiDetailPanel
-                  menu={
-                    !resepMenuId
-                      ? null
-                      : !isDemoMode
-                        ? (liveMenus.find((m) => m.id === resepMenuId) ?? null)
-                        : (() => {
-                            const demo = recipes.find(
-                              (r) => r.id === resepMenuId
-                            );
-                            if (!demo) return null;
-                            return {
-                              id: demo.id,
-                              nama: demo.nama,
-                              kategori: demo.kategori,
-                              hargaJual: demo.hargaJualSaatIni,
-                              version: 1,
-                            };
-                          })()
-                  }
+                  menu={selectedMasterMenu}
                   isDemoMode={isDemoMode}
                   canUseOwnerControls={canUseOwnerControls}
                   onRefreshMenus={syncFromBackend}

@@ -662,7 +662,7 @@ export function EvaluasiPage() {
                   onClick={exitSimulasi}
                   className="inline-flex min-h-[40px] items-center rounded-[28px] border border-mint-outline bg-mint-card px-4 text-[12px] font-semibold text-mint-ink hover:bg-mint-subtle"
                 >
-                  Kembali ke Live API
+                  Kembali ke Mode Live
                 </button>
               )}
             </div>

@@ -699,7 +699,7 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
 
         {/* 3. Minimal Footer */}
         <footer className="w-full text-center text-[13px] font-medium text-mint-muted">
-          SIAMU · Kendali Penuh Pemilik di 3 Gerbang HITL
+          SIAMU · Kendali Penuh Pemilik di 3 Gerbang Approval
         </footer>
       </div>
     </div>

@@ -583,7 +583,7 @@ export function DashboardPage() {
     putusan: ApprovalDecision
   ) => {
     if (!isOwner) {
-      showBanner("error", "Aksi persetujuan HITL khusus untuk akun Pemilik.");
+      showBanner("error", "Aksi persetujuan khusus untuk akun Pemilik.");
       return;
     }
     setApprovalBusyId(approvalId);
@@ -1350,7 +1350,7 @@ export function DashboardPage() {
                       onClick={() => void handleProposeLivePrice()}
                       className="min-h-[28px] rounded-full bg-mint-ink px-3 text-[11px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-60"
                     >
-                      {priceBusy ? "Mengajukan..." : "Ajukan Harga ke HITL"}
+                      {priceBusy ? "Mengajukan..." : "Ajukan Ubah Harga"}
                     </button>
                   ) : (
                     <span className="font-medium text-mint-muted">
@@ -1414,7 +1414,7 @@ export function DashboardPage() {
                   </h2>
                   <p className="mt-0.5 text-[12px] font-medium text-mint-muted">
                     {!canApproveHitl
-                      ? "Akun Staf: hanya Pemilik yang dapat menyetujui HITL"
+                      ? "Akun Staf: hanya Pemilik yang dapat menyetujui"
                       : "AI mengusulkan, pemilik yang memutuskan & mengeksekusi"}
                   </p>
                 </div>
@@ -1840,7 +1840,7 @@ export function DashboardPage() {
           <span>
             SIAMU · Kalkulasi HPP Deterministik untuk Warung Makan Indonesia
           </span>
-          <span>Kendali Penuh Pemilik di 3 Gerbang HITL</span>
+          <span>Kendali Penuh Pemilik di 3 Gerbang Approval</span>
         </footer>
       </div>
 

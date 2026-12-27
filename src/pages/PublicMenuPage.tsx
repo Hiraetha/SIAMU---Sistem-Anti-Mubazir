@@ -37,10 +37,13 @@ export function PublicMenuPage() {
 
   const publishedRecipes = useMemo(() => {
     const liveDailyItems = liveDashboard?.menuHariIni?.items;
-    if (dataSource === "live" && liveDailyItems && liveDailyItems.length > 0) {
-      const liveIds = new Set(liveDailyItems.map((i) => i.menuId));
-      const matched = recipes.filter((r) => liveIds.has(r.id));
-      if (matched.length > 0) return matched;
+    if (dataSource === "live") {
+      if (liveDailyItems && liveDailyItems.length > 0) {
+        const liveIds = new Set(liveDailyItems.map((i) => i.menuId));
+        const matched = recipes.filter((r) => liveIds.has(r.id));
+        if (matched.length > 0) return matched;
+      }
+      return recipes;
     }
     return recipes.filter((r) => publishGate.selectedRecipeIds.includes(r.id));
   }, [dataSource, liveDashboard?.menuHariIni?.items, recipes, publishGate.selectedRecipeIds]);

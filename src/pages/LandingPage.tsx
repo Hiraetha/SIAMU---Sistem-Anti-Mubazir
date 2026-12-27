@@ -29,7 +29,7 @@ const STEPS = [
   },
   {
     num: "03",
-    title: "Pemilik Approve di 3 Gerbang HITL",
+    title: "Pemilik Setujui di 3 Gerbang Approval",
     desc: "PO Supplier, Perubahan Harga Jual, & Publikasi Menu WA/Story",
     icon: ShieldCheck,
   },

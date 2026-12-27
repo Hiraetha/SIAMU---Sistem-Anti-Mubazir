@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom";
 import { ArrowCircleLeft } from "@phosphor-icons/react";
+import { useAuth } from "../context/AuthContext";
 
 export function NotFoundPage() {
+  const { isAuthenticated } = useAuth();
   return (
     <div
       className="relative flex min-h-[100dvh] flex-col overflow-x-clip text-mint-ink font-body antialiased selection:bg-spring-mint selection:text-mint-ink"
@@ -42,10 +44,10 @@ export function NotFoundPage() {
         </Link>
 
         <Link
-          to="/login"
+          to={isAuthenticated ? "/dashboard" : "/login"}
           className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-mint-ink/20 bg-mint-card px-5 py-2 text-[14px] font-semibold text-mint-ink shadow-[0_4px_14px_rgba(0,0,0,0.06)] transition-[background-color,border-color,transform] duration-150 hover:border-mint-ink hover:bg-mint-subtle active:scale-[0.98] motion-reduce:transform-none"
         >
-          Masuk
+          {isAuthenticated ? "Dashboard" : "Masuk"}
         </Link>
       </header>
 

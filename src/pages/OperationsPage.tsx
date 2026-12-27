@@ -95,6 +95,7 @@ export function OperationsPage() {
   const [mutasiQty, setMutasiQty] = useState("100");
   const [mutasiAlasan, setMutasiAlasan] = useState("");
   const [selectedExpiredIds, setSelectedExpiredIds] = useState<string[]>([]);
+  const [confirmBulkDispose, setConfirmBulkDispose] = useState(false);
 
   // Tab 2: Menu Harian, Realisasi & Konten WA
   const [mhTanggal, setMhTanggal] = useState(() => getTodayJakartaIso());
@@ -114,8 +115,41 @@ export function OperationsPage() {
   // Tab 3: Restock & PO
   const [restockResult, setRestockResult] =
     useState<RestockCalcResponse | null>(null);
-  const [activePoId, setActivePoId] = useState("");
-  const [activePoVersion, setActivePoVersion] = useState(1);
+  const [activePoId, setActivePoId] = useState(() => {
+    try {
+      return window.sessionStorage.getItem("siamu_active_po_id") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const [activePoVersion, setActivePoVersion] = useState(() => {
+    try {
+      const saved = Number(
+        window.sessionStorage.getItem("siamu_active_po_version")
+      );
+      return Number.isFinite(saved) && saved >= 1 ? saved : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const [confirmCancelPo, setConfirmCancelPo] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (activePoId) {
+        window.sessionStorage.setItem("siamu_active_po_id", activePoId);
+        window.sessionStorage.setItem(
+          "siamu_active_po_version",
+          String(activePoVersion)
+        );
+      } else {
+        window.sessionStorage.removeItem("siamu_active_po_id");
+        window.sessionStorage.removeItem("siamu_active_po_version");
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [activePoId, activePoVersion]);
   const [poSupplierId, setPoSupplierId] = useState("");
   const [poBahanId, setPoBahanId] = useState("");
   const [poQty, setPoQty] = useState("5");
@@ -1393,7 +1427,7 @@ export function OperationsPage() {
                 className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark"
               >
                 <SignIn size={15} weight="bold" aria-hidden="true" />
-                <span>Masuk Live API</span>
+                <span>Masuk Akun Warung</span>
               </Link>
             )}
           </nav>
@@ -1479,33 +1513,53 @@ export function OperationsPage() {
           ))}
         </div>
 
-        {/* Global Action Feedback */}
+        {/* Global Action Feedback (konsisten merah untuk error + tombol tutup ×) */}
         {errorMsg && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[16px] border border-mint-ink bg-mint-card px-4 py-3 text-[13px] font-medium text-mint-ink"
+            className="flex items-start justify-between gap-3 rounded-[16px] border border-danger bg-danger-soft px-4 py-3 text-[13px] font-semibold text-danger"
           >
-            <WarningCircle
-              size={18}
-              weight="bold"
-              aria-hidden="true"
-              className="mt-0.5 shrink-0"
-            />
-            <span>{errorMsg}</span>
+            <div className="flex items-start gap-2">
+              <WarningCircle
+                size={18}
+                weight="bold"
+                aria-hidden="true"
+                className="mt-0.5 shrink-0"
+              />
+              <span>{errorMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorMsg("")}
+              aria-label="Tutup pesan galat"
+              className="shrink-0 rounded-full p-0.5 text-danger hover:bg-mint-card/60"
+            >
+              <X size={15} weight="bold" aria-hidden="true" />
+            </button>
           </div>
         )}
         {successMsg && (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-[16px] border border-mint-ink bg-spring-mint px-4 py-3 text-[13px] font-semibold text-mint-ink"
+            className="flex items-start justify-between gap-3 rounded-[16px] border border-mint-ink bg-spring-mint px-4 py-3 text-[13px] font-semibold text-mint-ink"
           >
-            <CheckCircle
-              size={18}
-              weight="bold"
-              aria-hidden="true"
-              className="mt-0.5 shrink-0"
-            />
-            <span>{successMsg}</span>
+            <div className="flex items-start gap-2">
+              <CheckCircle
+                size={18}
+                weight="bold"
+                aria-hidden="true"
+                className="mt-0.5 shrink-0"
+              />
+              <span>{successMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSuccessMsg("")}
+              aria-label="Tutup pesan sukses"
+              className="shrink-0 rounded-full p-0.5 text-mint-ink hover:bg-mint-card/60"
+            >
+              <X size={15} weight="bold" aria-hidden="true" />
+            </button>
           </div>
         )}
 
@@ -1551,17 +1605,66 @@ export function OperationsPage() {
                         : "Urutan bahan berdasarkan masa simpan terdekat. Centang bahan kedaluwarsa untuk buang massal."}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={busy || selectedExpiredIds.length === 0}
-                    onClick={handleBulkDispose}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark disabled:opacity-45"
-                  >
-                    <Trash size={14} weight="bold" aria-hidden="true" />
-                    <span>Buang Terpilih ({selectedExpiredIds.length})</span>
-                  </button>
+                  {!confirmBulkDispose ? (
+                    <button
+                      type="button"
+                      disabled={busy || selectedExpiredIds.length === 0}
+                      onClick={() => setConfirmBulkDispose(true)}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-mint-outline bg-mint-card px-4 text-[12px] font-semibold text-mint-ink transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-600 disabled:opacity-45"
+                    >
+                      <Trash size={14} weight="bold" aria-hidden="true" />
+                      <span>Buang Terpilih ({selectedExpiredIds.length})</span>
+                    </button>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2 rounded-full border border-red-200 bg-red-50/80 px-3 py-1">
+                      <span className="text-[12px] font-semibold text-red-700">
+                        Buang {selectedExpiredIds.length} batch?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmBulkDispose(false)}
+                        className="min-h-[30px] rounded-full border border-mint-outline bg-mint-card px-2.5 text-[11px] font-semibold text-mint-ink"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setConfirmBulkDispose(false);
+                          handleBulkDispose();
+                        }}
+                        className="min-h-[30px] rounded-full bg-red-600 px-3 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                      >
+                        Ya, Buang
+                      </button>
+                    </div>
+                  )}
                 </div>
 
+                {batchOptions.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center gap-2 rounded-[18px] border border-mint-outline bg-mint-subtle p-6 text-center">
+                    <Package
+                      size={26}
+                      weight="bold"
+                      aria-hidden="true"
+                      className="text-mint-muted"
+                    />
+                    <p className="font-display text-[15px] font-bold text-mint-ink">
+                      Belum ada batch stok aktif
+                    </p>
+                    <p className="max-w-[340px] text-[12px] text-mint-muted">
+                      Catat stok masuk melalui fitur Scan &amp; Impor Nota di
+                      Dashboard agar daftar prioritas FEFO tampil di sini.
+                    </p>
+                    <Link
+                      to="/dashboard"
+                      className="mt-1 inline-flex min-h-[36px] items-center rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover"
+                    >
+                      Buka Dashboard &amp; Impor Nota
+                    </Link>
+                  </div>
+                ) : (
                 <div className="flex max-h-[420px] flex-col gap-2 overflow-y-auto pr-1">
                   {batchOptions.map((b) => {
                     const checked = selectedExpiredIds.includes(b.id);
@@ -1574,13 +1677,14 @@ export function OperationsPage() {
                           <input
                             type="checkbox"
                             checked={checked}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              setConfirmBulkDispose(false);
                               setSelectedExpiredIds((prev) =>
                                 e.target.checked
                                   ? [...prev, b.id]
                                   : prev.filter((id) => id !== b.id)
-                              )
-                            }
+                              );
+                            }}
                           />
                           <span className="font-semibold text-mint-ink">
                             {b.nama}
@@ -1604,6 +1708,7 @@ export function OperationsPage() {
                     );
                   })}
                 </div>
+                )}
               </section>
 
               <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-5">
@@ -2493,25 +2598,50 @@ export function OperationsPage() {
                       />
                       <span>Ubah Item Draf</span>
                     </button>
-                    <button
-                      type="button"
-                      disabled={busy || !activePoId || !canUseOwnerControls}
-                      onClick={() => {
-                        if (isDemoMode) {
-                          setActivePoId("");
-                          setSuccessMsg("Draf PO demo dibatalkan.");
-                          return;
-                        }
-                        void runAction(async () => {
-                          await pesananApi.batal(activePoId);
-                          await syncFromBackend();
-                        }, "Pesanan dibatalkan.");
-                      }}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-mint-outline bg-mint-card px-3.5 text-[12px] font-semibold text-mint-muted transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-600 disabled:opacity-45"
-                    >
-                      <Trash size={13} weight="bold" aria-hidden="true" />
-                      <span>Batalkan PO</span>
-                    </button>
+                    {!confirmCancelPo ? (
+                      <button
+                        type="button"
+                        disabled={busy || !activePoId || !canUseOwnerControls}
+                        onClick={() => setConfirmCancelPo(true)}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-mint-outline bg-mint-card px-3.5 text-[12px] font-semibold text-mint-muted transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-600 disabled:opacity-45"
+                      >
+                        <Trash size={13} weight="bold" aria-hidden="true" />
+                        <span>Batalkan PO</span>
+                      </button>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-red-200 bg-red-50/80 px-3 py-1">
+                        <span className="text-[11px] font-semibold text-red-700">
+                          Yakin batalkan PO?
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancelPo(false)}
+                          className="min-h-[28px] rounded-full border border-mint-outline bg-mint-card px-2.5 text-[11px] font-semibold text-mint-ink"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || !activePoId || !canUseOwnerControls}
+                          onClick={() => {
+                            setConfirmCancelPo(false);
+                            if (isDemoMode) {
+                              setActivePoId("");
+                              setSuccessMsg("Draf PO demo dibatalkan.");
+                              return;
+                            }
+                            void runAction(async () => {
+                              await pesananApi.batal(activePoId);
+                              setActivePoId("");
+                              await syncFromBackend();
+                            }, "Pesanan dibatalkan.");
+                          }}
+                          className="min-h-[28px] rounded-full bg-red-600 px-3 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-45"
+                        >
+                          Ya, Batalkan
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </section>

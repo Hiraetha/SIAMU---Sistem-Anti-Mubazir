@@ -196,11 +196,35 @@ export function OperationsPage() {
   const [evalMaksRonde, setEvalMaksRonde] = useState("2");
   const [evalAutoHarga, setEvalAutoHarga] = useState(true);
 
-  // Tab 2: Usulan & Terapkan Perubahan Harga
+  // Tab 2: Sub-tab Kartu Kanan (Konten WA & Story | Ubah Harga Menu)
+  const [tab2RightSubTab, setTab2RightSubTab] = useState<"konten" | "harga">(
+    "konten"
+  );
   const [hargaMenuId, setHargaMenuId] = useState("");
   const [hargaBaruInput, setHargaBaruInput] = useState("");
   const [hargaAlasan, setHargaAlasan] = useState("");
-  const [activeHargaReqId, setActiveHargaReqId] = useState("");
+  const [activeHargaReqId, setActiveHargaReqId] = useState(() => {
+    try {
+      return window.sessionStorage.getItem("siamu_active_harga_req_id") ?? "";
+    } catch {
+      return "";
+    }
+  });
+
+  useEffect(() => {
+    try {
+      if (activeHargaReqId) {
+        window.sessionStorage.setItem(
+          "siamu_active_harga_req_id",
+          activeHargaReqId
+        );
+      } else {
+        window.sessionStorage.removeItem("siamu_active_harga_req_id");
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeHargaReqId]);
   const [staffNama, setStaffNama] = useState("");
   const [staffEmail, setStaffEmail] = useState("");
   const [staffPass, setStaffPass] = useState("");
@@ -1840,217 +1864,273 @@ export function OperationsPage() {
                 </div>
               </section>
 
-              {/* Konten Menu WA & Story */}
+              {/* Kartu Kanan Tab 2: Sub-Tab Konten WA & Story | Ubah Harga Menu */}
               <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-6">
-                <div>
-                  <h2 className="font-display text-[20px] font-bold text-mint-ink">
-                    Konten Menu WA &amp; Story (HITL Publikasi)
-                  </h2>
-                  <p className="text-[12px] text-mint-muted">
-                    Susun draf siaran lalu publikasikan ke halaman Menu Publik.
-                  </p>
+                <div
+                  role="tablist"
+                  aria-label="Publikasi dan Harga Menu"
+                  className="grid grid-cols-2 gap-1 rounded-[16px] border border-mint-outline bg-mint-subtle p-1"
+                >
+                  {(
+                    [
+                      { id: "konten", label: "Konten WA & Story" },
+                      { id: "harga", label: "Ubah Harga Menu" },
+                    ] as const
+                  ).map(({ id, label }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab2RightSubTab === id}
+                      onClick={() => setTab2RightSubTab(id)}
+                      className={`min-h-[38px] rounded-[12px] px-3 text-[13px] font-semibold transition-colors ${
+                        tab2RightSubTab === id
+                          ? "bg-mint-ink text-mint-on-dark"
+                          : "text-mint-muted hover:text-mint-ink"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
 
-                <form
-                  onSubmit={handleCreateKonten}
-                  className="flex flex-col gap-3"
-                >
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="flex flex-col gap-1">
-                      <label
-                        htmlFor="konten-kanal"
-                        className="text-[12px] font-semibold"
-                      >
-                        Kanal Siaran
-                      </label>
-                      <select
-                        id="konten-kanal"
-                        value={kontenKanal}
-                        onChange={(e) =>
-                          setKontenKanal(e.target.value as KontenKanal)
-                        }
-                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
-                      >
-                        <option value="wa">WhatsApp</option>
-                        <option value="story">Instagram Story</option>
-                      </select>
+                {tab2RightSubTab === "konten" ? (
+                  <>
+                    <div>
+                      <h2 className="font-display text-[20px] font-bold text-mint-ink">
+                        Konten Menu WA &amp; Story
+                      </h2>
+                      <p className="text-[12px] text-mint-muted">
+                        Susun draf siaran lalu ajukan approval atau publikasikan
+                        ke halaman Menu Publik.
+                      </p>
                     </div>
-                    <div className="flex flex-col gap-1">
-                      <label
-                        htmlFor="konten-gaya"
-                        className="text-[12px] font-semibold"
-                      >
-                        Gaya Bahasa
-                      </label>
-                      <input
-                        id="konten-gaya"
-                        type="text"
-                        value={kontenGaya}
-                        onChange={(e) => setKontenGaya(e.target.value)}
-                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
-                      />
-                    </div>
-                  </div>
 
-                  <div className="flex flex-col gap-1">
-                    <label
-                      htmlFor="konten-teks"
-                      className="text-[12px] font-semibold"
+                    <form
+                      onSubmit={handleCreateKonten}
+                      className="flex flex-col gap-3"
                     >
-                      Teks Siaran Menu Hari Ini
-                    </label>
-                    <textarea
-                      id="konten-teks"
-                      rows={5}
-                      value={kontenTeks}
-                      onChange={(e) => setKontenTeks(e.target.value)}
-                      className="rounded-[12px] border border-mint-outline bg-mint-card p-3 text-[13px]"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={busy || !canUseOwnerControls}
-                    className="min-h-[44px] rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark disabled:opacity-50"
-                  >
-                    Buat &amp; Validasi Draf Konten
-                  </button>
-                </form>
-
-                {lastKonten && (
-                  <div className="flex flex-col gap-2.5 rounded-[18px] border border-mint-outline bg-mint-subtle p-4 text-[13px]">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-mint-ink">
-                        ID Konten: {lastKonten.id.slice(0, 12)}
-                      </span>
-                      <span className="rounded-full bg-mint-card px-2.5 py-0.5 text-[11px] font-bold">
-                        {lastKonten.status ?? "draft"}
-                      </span>
-                    </div>
-
-                    {lastKonten.validationErrors &&
-                      lastKonten.validationErrors.length > 0 && (
-                        <ul className="list-disc pl-5 text-[12px] font-medium text-mint-ink">
-                          {lastKonten.validationErrors.map((e, i) => (
-                            <li key={i}>{e}</li>
-                          ))}
-                        </ul>
-                      )}
-
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={
-                          busy ||
-                          Boolean(lastKonten.validationErrors?.length)
-                        }
-                        onClick={handleAjukanKontenApproval}
-                        className="min-h-[38px] rounded-full border border-mint-ink bg-mint-card px-4 text-[12px] font-semibold text-mint-ink disabled:opacity-45"
-                      >
-                        Ajukan Approval
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy || !canUseOwnerControls}
-                        onClick={handlePublikasiKonten}
-                        className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink disabled:opacity-45"
-                      >
-                        Publikasi ke Menu Publik
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Usulan & Terapkan Perubahan Harga (Accordion ringkas) */}
-                <details className="mt-1 rounded-[18px] border border-mint-outline bg-mint-subtle/75 p-3.5">
-                  <summary className="cursor-pointer list-none text-[13px] font-bold text-mint-ink">
-                    Ajukan &amp; Terapkan Perubahan Harga Menu
-                  </summary>
-                  <p className="mt-1 text-[11px] text-mint-muted">
-                    Ajukan perubahan harga ke Approval Center, lalu terapkan
-                    setelah disetujui Pemilik.
-                  </p>
-                  <form
-                    onSubmit={handleCreateHargaPermintaan}
-                    className="mt-2.5 flex flex-col gap-2"
-                  >
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <div className="flex flex-col gap-1">
-                        <label
-                          htmlFor="harga-menu-select"
-                          className="text-[11px] font-semibold text-mint-ink"
-                        >
-                          Pilih Menu
-                        </label>
-                        <select
-                          id="harga-menu-select"
-                          value={hargaMenuId}
-                          onChange={(e) => setHargaMenuId(e.target.value)}
-                          className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none"
-                        >
-                          <option value="">Pilih menu</option>
-                          {menuOptions.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.nama} ({formatRupiah(m.hargaJual)})
-                            </option>
-                          ))}
-                        </select>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="flex flex-col gap-1">
+                          <label
+                            htmlFor="konten-kanal"
+                            className="text-[12px] font-semibold text-mint-ink"
+                          >
+                            Kanal Siaran
+                          </label>
+                          <select
+                            id="konten-kanal"
+                            value={kontenKanal}
+                            onChange={(e) =>
+                              setKontenKanal(e.target.value as KontenKanal)
+                            }
+                            className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                          >
+                            <option value="wa">WhatsApp</option>
+                            <option value="story">Instagram Story</option>
+                          </select>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label
+                            htmlFor="konten-gaya"
+                            className="text-[12px] font-semibold text-mint-ink"
+                          >
+                            Gaya Bahasa
+                          </label>
+                          <input
+                            id="konten-gaya"
+                            type="text"
+                            value={kontenGaya}
+                            onChange={(e) => setKontenGaya(e.target.value)}
+                            className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                          />
+                        </div>
                       </div>
+
                       <div className="flex flex-col gap-1">
                         <label
-                          htmlFor="harga-baru-input"
-                          className="text-[11px] font-semibold text-mint-ink"
+                          htmlFor="konten-teks"
+                          className="text-[12px] font-semibold text-mint-ink"
                         >
-                          Harga Baru (Rp)
+                          Teks Siaran Menu Hari Ini
                         </label>
-                        <input
-                          id="harga-baru-input"
-                          type="number"
-                          min={1000}
-                          value={hargaBaruInput}
-                          onChange={(e) => setHargaBaruInput(e.target.value)}
-                          placeholder="18000"
-                          className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] tabular-nums focus:border-mint-ink focus:outline-none"
+                        <textarea
+                          id="konten-teks"
+                          rows={5}
+                          value={kontenTeks}
+                          onChange={(e) => setKontenTeks(e.target.value)}
+                          className="rounded-[12px] border border-mint-outline bg-mint-card p-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
                         />
                       </div>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label
-                        htmlFor="harga-alasan-input"
-                        className="text-[11px] font-semibold text-mint-ink"
+
+                      <button
+                        type="submit"
+                        disabled={busy || !canUseOwnerControls}
+                        className="min-h-[44px] rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-50"
                       >
-                        Alasan Perubahan (Opsional)
-                      </label>
-                      <input
-                        id="harga-alasan-input"
-                        type="text"
-                        value={hargaAlasan}
-                        onChange={(e) => setHargaAlasan(e.target.value)}
-                        placeholder="Misal: kenaikan harga bahan baku"
-                        className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none"
-                      />
+                        Buat &amp; Validasi Draf Konten
+                      </button>
+                    </form>
+
+                    {lastKonten && (
+                      <div className="flex flex-col gap-2.5 rounded-[18px] border border-mint-outline bg-mint-subtle p-4 text-[13px]">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-mint-ink">
+                            ID Konten: {lastKonten.id.slice(0, 12)}
+                          </span>
+                          <span className="rounded-full bg-mint-card px-2.5 py-0.5 text-[11px] font-bold">
+                            {lastKonten.status ?? "draft"}
+                          </span>
+                        </div>
+
+                        {lastKonten.validationErrors &&
+                          lastKonten.validationErrors.length > 0 && (
+                            <ul className="list-disc pl-5 text-[12px] font-medium text-mint-ink">
+                              {lastKonten.validationErrors.map((e, i) => (
+                                <li key={i}>{e}</li>
+                              ))}
+                            </ul>
+                          )}
+
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={
+                              busy ||
+                              Boolean(lastKonten.validationErrors?.length)
+                            }
+                            onClick={handleAjukanKontenApproval}
+                            className="min-h-[38px] rounded-full border border-mint-ink bg-mint-card px-4 text-[12px] font-semibold text-mint-ink disabled:opacity-45"
+                          >
+                            Ajukan Approval
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy || !canUseOwnerControls}
+                            onClick={handlePublikasiKonten}
+                            className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink disabled:opacity-45"
+                          >
+                            Publikasi ke Menu Publik
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <h2 className="font-display text-[20px] font-bold text-mint-ink">
+                        Usulan Perubahan Harga Menu
+                      </h2>
+                      <p className="text-[12px] text-mint-muted">
+                        Ajukan perubahan harga jual menu ke Approval Center
+                        Pemilik sebelum diterapkan.
+                      </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+
+                    <form
+                      onSubmit={handleCreateHargaPermintaan}
+                      className="flex flex-col gap-3"
+                    >
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div className="flex flex-col gap-1">
+                          <label
+                            htmlFor="harga-menu-select"
+                            className="text-[12px] font-semibold text-mint-ink"
+                          >
+                            Pilih Menu
+                          </label>
+                          <select
+                            id="harga-menu-select"
+                            value={hargaMenuId}
+                            onChange={(e) => setHargaMenuId(e.target.value)}
+                            className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                          >
+                            <option value="">Pilih menu</option>
+                            {menuOptions.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.nama} ({formatRupiah(m.hargaJual)})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label
+                            htmlFor="harga-baru-input"
+                            className="text-[12px] font-semibold text-mint-ink"
+                          >
+                            Harga Jual Baru (Rp)
+                          </label>
+                          <input
+                            id="harga-baru-input"
+                            type="number"
+                            min={1000}
+                            value={hargaBaruInput}
+                            onChange={(e) => setHargaBaruInput(e.target.value)}
+                            placeholder="18000"
+                            className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor="harga-alasan-input"
+                          className="text-[12px] font-semibold text-mint-ink"
+                        >
+                          Alasan Perubahan (Opsional)
+                        </label>
+                        <input
+                          id="harga-alasan-input"
+                          type="text"
+                          value={hargaAlasan}
+                          onChange={(e) => setHargaAlasan(e.target.value)}
+                          placeholder="Misal: kenaikan harga bahan baku"
+                          className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                        />
+                      </div>
+
                       <button
                         type="submit"
                         disabled={busy || !hargaMenuId || !hargaBaruInput}
-                        className="min-h-[36px] rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark disabled:opacity-45"
+                        className="min-h-[44px] rounded-[28px] bg-mint-ink px-5 text-[14px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-50"
                       >
-                        Ajukan Ubah Harga
+                        Ajukan Ubah Harga ke Approval
                       </button>
-                      <button
-                        type="button"
-                        disabled={
-                          busy || !activeHargaReqId || !canUseOwnerControls
-                        }
-                        onClick={handleTerapkanHarga}
-                        className="min-h-[36px] rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink disabled:opacity-45"
-                      >
-                        Terapkan Harga Disetujui
-                      </button>
-                    </div>
-                  </form>
-                </details>
+                    </form>
+
+                    {activeHargaReqId && (
+                      <div className="flex flex-col gap-2 rounded-[18px] border border-mint-outline bg-mint-subtle p-4 text-[12px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-mint-ink">
+                            Usulan Aktif: {activeHargaReqId.slice(0, 12)}
+                          </span>
+                          <span className="rounded-full bg-mint-card px-2.5 py-0.5 text-[11px] font-semibold text-mint-muted">
+                            Menunggu / Disetujui
+                          </span>
+                        </div>
+                        <p className="text-mint-muted">
+                          Jika Anda sudah klik{" "}
+                          <strong className="text-mint-ink">
+                            Setujui &amp; Eksekusi
+                          </strong>{" "}
+                          di Dashboard, harga otomatis berubah. Gunakan tombol
+                          di bawah hanya bila perlu menerapkan secara manual.
+                        </p>
+                        <div>
+                          <button
+                            type="button"
+                            disabled={busy || !canUseOwnerControls}
+                            onClick={handleTerapkanHarga}
+                            className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink hover:bg-spring-mint-hover disabled:opacity-45"
+                          >
+                            Terapkan Harga Disetujui
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
               </section>
             </div>
           )}

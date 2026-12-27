@@ -2337,17 +2337,8 @@ export function OperationsPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={
-                        busy || !activePoId || !poBahanId || !canUseOwnerControls
-                      }
-                      onClick={handleUpdatePoDraft}
-                      className="min-h-[38px] rounded-full border border-mint-outline bg-mint-card px-3.5 text-[12px] font-semibold text-mint-ink hover:border-mint-ink disabled:opacity-45"
-                    >
-                      Perbarui Item Draf
-                    </button>
+                  {/* Alur Utama 3 Tahap Berurutan */}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <button
                       type="button"
                       disabled={busy || !activePoId}
@@ -2365,16 +2356,18 @@ export function OperationsPage() {
                           await syncFromBackend();
                         }, "PO diajukan ke 3 Gerbang Approval Pemilik.");
                       }}
-                      className="min-h-[38px] rounded-full border border-mint-ink bg-mint-card px-3.5 text-[12px] font-semibold disabled:opacity-45"
+                      className="min-h-[40px] rounded-full border border-mint-ink bg-mint-card px-3 text-[12px] font-semibold text-mint-ink transition-colors hover:bg-mint-subtle disabled:opacity-45"
                     >
-                      Ajukan Approval
+                      1. Ajukan Approval
                     </button>
                     <button
                       type="button"
                       disabled={busy || !activePoId || !canUseOwnerControls}
                       onClick={() => {
                         if (isDemoMode) {
-                          setSuccessMsg("PO demo ditandai terkirim ke supplier.");
+                          setSuccessMsg(
+                            "PO demo ditandai terkirim ke supplier."
+                          );
                           return;
                         }
                         void runAction(async () => {
@@ -2382,9 +2375,9 @@ export function OperationsPage() {
                           await syncFromBackend();
                         }, "PO berhasil dikirim ke supplier.");
                       }}
-                      className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint px-3.5 text-[12px] font-semibold disabled:opacity-45"
+                      className="min-h-[40px] rounded-full border border-mint-ink bg-spring-mint px-3 text-[12px] font-bold text-mint-ink transition-colors hover:bg-spring-mint-hover disabled:opacity-45"
                     >
-                      Kirim PO (Pasca-ACC)
+                      2. Kirim ke Supplier
                     </button>
                     <button
                       type="button"
@@ -2401,9 +2394,32 @@ export function OperationsPage() {
                           await syncFromBackend();
                         }, "Penerimaan PO dicatat sebagai draf impor stok.");
                       }}
-                      className="min-h-[38px] rounded-full bg-mint-ink px-3.5 text-[12px] font-semibold text-mint-on-dark disabled:opacity-45"
+                      className="min-h-[40px] rounded-full bg-mint-ink px-3 text-[12px] font-semibold text-mint-on-dark transition-colors hover:bg-mint-ink-hover disabled:opacity-45"
                     >
-                      Catat Penerimaan
+                      3. Catat Barang Datang
+                    </button>
+                  </div>
+
+                  {/* Aksi Sekunder Draf & Pembatalan (terpisah agar aman dari salah klik) */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mint-outline/80 pt-2.5">
+                    <button
+                      type="button"
+                      disabled={
+                        busy ||
+                        !activePoId ||
+                        !poBahanId ||
+                        !canUseOwnerControls
+                      }
+                      onClick={handleUpdatePoDraft}
+                      title="Perbarui item draf PO menggunakan bahan, jumlah, dan harga dari form di atas"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-mint-outline bg-mint-card px-3.5 text-[12px] font-semibold text-mint-ink transition-colors hover:border-mint-ink hover:bg-mint-subtle disabled:opacity-45"
+                    >
+                      <PencilSimple
+                        size={13}
+                        weight="bold"
+                        aria-hidden="true"
+                      />
+                      <span>Ubah Item Draf</span>
                     </button>
                     <button
                       type="button"
@@ -2419,9 +2435,10 @@ export function OperationsPage() {
                           await syncFromBackend();
                         }, "Pesanan dibatalkan.");
                       }}
-                      className="min-h-[38px] rounded-full border border-mint-outline bg-mint-card px-3.5 text-[12px] font-semibold text-mint-muted disabled:opacity-45"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-mint-outline bg-mint-card px-3.5 text-[12px] font-semibold text-mint-muted transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-600 disabled:opacity-45"
                     >
-                      Batalkan PO
+                      <Trash size={13} weight="bold" aria-hidden="true" />
+                      <span>Batalkan PO</span>
                     </button>
                   </div>
                 </div>

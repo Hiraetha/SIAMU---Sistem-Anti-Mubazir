@@ -128,6 +128,24 @@ function formatRiwayatStatus(status?: string): string {
   }
 }
 
+function formatFriendlyRingkasan(
+  raw: string | { teks?: string } | null | undefined,
+  status?: string
+): string {
+  const text = (typeof raw === "string" ? raw : (raw?.teks ?? "")).trim();
+  const lettersCount = (text.match(/[a-zA-Z]/g) ?? []).length;
+  const isUnreadable = !text || /^[\d\s.,:/-]+$/.test(text) || lettersCount < 4;
+
+  if (!isUnreadable) return text;
+  if (status === "DATA_KURANG") {
+    return "Data realisasi penjualan pada tanggal ini belum cukup untuk menyusun saran penyesuaian porsi atau harga. Catat realisasi penjualan di Operasional terlebih dahulu, lalu jalankan evaluasi ulang.";
+  }
+  if (status === "SELESAI") {
+    return "Evaluasi harian selesai diproses. Lihat daftar saran penyesuaian dan rincian realisasi di bawah.";
+  }
+  return "";
+}
+
 export function EvaluasiPage() {
   const { user, isAuthenticated, isOwner } = useAuth();
   const { dataSource, warungProfile } = useWarung();
@@ -393,12 +411,10 @@ export function EvaluasiPage() {
     return sesiAktif.pertanyaan.filter((p) => Boolean(answers[p.id])).length;
   }, [answers, sesiAktif]);
 
-  const ringkasanTeks = useMemo(() => {
-    if (!evaluasi?.ringkasan) return "";
-    return typeof evaluasi.ringkasan === "string"
-      ? evaluasi.ringkasan
-      : (evaluasi.ringkasan.teks ?? "");
-  }, [evaluasi?.ringkasan]);
+  const ringkasanTeks = useMemo(
+    () => formatFriendlyRingkasan(evaluasi?.ringkasan, evaluasi?.status),
+    [evaluasi?.ringkasan, evaluasi?.status]
+  );
 
   const ringkasanAngka = useMemo(() => {
     if (!evaluasi?.ringkasan || typeof evaluasi.ringkasan === "string") {
@@ -410,6 +426,12 @@ export function EvaluasiPage() {
   // Perbarui pesan notice secara otomatis begitu hasil evaluasi selesai agar tidak tertahan di teks "menunggu..."
   useEffect(() => {
     if (!actionNotice || !evaluasi) return;
+    const isPendingNotice =
+      actionNotice.includes("Menyiapkan pertanyaan") ||
+      actionNotice.includes("Agen menyiapkan") ||
+      actionNotice.includes("Agen menghitung");
+    if (!isPendingNotice) return;
+
     if (evaluasi.status === "SELESAI") {
       setActionNotice(
         "Evaluasi selesai. Lihat ringkasan dan saran penyesuaian di bawah."
@@ -419,7 +441,7 @@ export function EvaluasiPage() {
         "Evaluasi selesai: data realisasi pada tanggal ini belum cukup untuk membuat saran penyesuaian."
       );
     }
-  }, [evaluasi?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [actionNotice, evaluasi?.id, evaluasi?.status]);
   const { actionableSaran, resolvedSaran } = useMemo(() => {
     const all = evaluasi?.saran ?? [];
     const actionable = all.filter(
@@ -1165,6 +1187,21 @@ export function EvaluasiPage() {
                     <p className="mt-2 text-[14px] leading-relaxed text-mint-ink">
                       {ringkasanTeks}
                     </p>
+                    {evaluasi.status === "DATA_KURANG" && (
+                      <div className="mt-3">
+                        <Link
+                          to="/operasional"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-bold text-mint-ink hover:bg-spring-mint-hover"
+                        >
+                          <SlidersHorizontal
+                            size={14}
+                            weight="bold"
+                            aria-hidden="true"
+                          />
+                          <span>Catat Realisasi di Operasional</span>
+                        </Link>
+                      </div>
+                    )}
                     {ringkasanAngka.length > 0 && (
                       <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                         {ringkasanAngka.map((item, idx) => (
@@ -1314,10 +1351,10 @@ export function EvaluasiPage() {
                 <ul className="mt-3 flex flex-col gap-2">
                   {riwayatEvaluasi.slice(0, 6).map((item) => {
                     const isSelected = evaluasi?.id === item.id;
-                    const summaryText =
-                      typeof item.ringkasan === "string"
-                        ? item.ringkasan
-                        : item.ringkasan?.teks;
+                    const summaryText = formatFriendlyRingkasan(
+                      item.ringkasan,
+                      item.status
+                    );
                     return (
                       <li key={item.id}>
                         <button

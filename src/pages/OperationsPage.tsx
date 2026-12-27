@@ -27,6 +27,8 @@ import {
   auditApi,
   authApi,
   bahanApi,
+  evaluasiApi,
+  hargaApi,
   hppApi,
   kontenMenuApi,
   menuApi,
@@ -189,6 +191,16 @@ export function OperationsPage() {
   const [cfgZonaWaktu, setCfgZonaWaktu] = useState("Asia/Jakarta");
   const [cfgAmbangHari, setCfgAmbangHari] = useState("3");
   const [cfgExtra, setCfgExtra] = useState<Record<string, unknown>>({});
+  const [evalAktif, setEvalAktif] = useState(true);
+  const [evalJam, setEvalJam] = useState("20:00");
+  const [evalMaksRonde, setEvalMaksRonde] = useState("2");
+  const [evalAutoHarga, setEvalAutoHarga] = useState(true);
+
+  // Tab 2: Usulan & Terapkan Perubahan Harga
+  const [hargaMenuId, setHargaMenuId] = useState("");
+  const [hargaBaruInput, setHargaBaruInput] = useState("");
+  const [hargaAlasan, setHargaAlasan] = useState("");
+  const [activeHargaReqId, setActiveHargaReqId] = useState("");
   const [staffNama, setStaffNama] = useState("");
   const [staffEmail, setStaffEmail] = useState("");
   const [staffPass, setStaffPass] = useState("");
@@ -261,6 +273,21 @@ export function OperationsPage() {
             typeof cfg.ambangKedaluwarsaHari === "string"
           ) {
             setCfgAmbangHari(String(cfg.ambangKedaluwarsaHari));
+          }
+        })
+        .catch(() => {});
+      void evaluasiApi
+        .getPengaturan()
+        .then((evCfg) => {
+          if (typeof evCfg.aktif === "boolean") setEvalAktif(evCfg.aktif);
+          if (typeof evCfg.jamEvaluasiHarian === "string") {
+            setEvalJam(evCfg.jamEvaluasiHarian);
+          }
+          if (typeof evCfg.maksRonde === "number") {
+            setEvalMaksRonde(String(evCfg.maksRonde));
+          }
+          if (typeof evCfg.autoSaranHarga === "boolean") {
+            setEvalAutoHarga(evCfg.autoSaranHarga);
           }
         })
         .catch(() => {});
@@ -656,8 +683,136 @@ export function OperationsPage() {
         menuHarianId: mhId,
         tglDibutuhkan: mhTanggal,
       });
+      const restockId = res.usulanRestockId ?? res.id;
+      if (restockId && (!res.options || res.options.length === 0)) {
+        try {
+          const opsiRes = await restockApi.getOpsi(restockId);
+          setRestockResult({
+            ...res,
+            options: opsiRes.options ?? res.options,
+          });
+          return;
+        } catch {
+          // fallback ke hasil hitung awal
+        }
+      }
       setRestockResult(res);
     }, "Kalkulasi kekurangan bahan & perbandingan supplier selesai.");
+  };
+
+  const handleRefreshRestockOpsi = () => {
+    clearFeedback();
+    const restockId = restockResult?.usulanRestockId ?? restockResult?.id;
+    if (isDemoMode) {
+      setSuccessMsg("Opsi perbandingan supplier demo sudah paling baru.");
+      return;
+    }
+    if (!restockId) {
+      setErrorMsg("Jalankan Hitung Restock terlebih dahulu.");
+      return;
+    }
+    void runAction(async () => {
+      const opsiRes = await restockApi.getOpsi(restockId);
+      setRestockResult((prev) => ({
+        ...(prev ?? {}),
+        ...opsiRes,
+        options: opsiRes.options ?? prev?.options ?? [],
+      }));
+    }, "Opsi perbandingan supplier berhasil diperbarui.");
+  };
+
+  const handleUpdatePoDraft = () => {
+    clearFeedback();
+    if (!activePoId) {
+      setErrorMsg("Buat atau masukkan ID Draf PO terlebih dahulu.");
+      return;
+    }
+    if (!poBahanId) {
+      setErrorMsg("Pilih bahan pada form PO untuk memperbarui item draf.");
+      return;
+    }
+    if (isDemoMode) {
+      setActivePoVersion((v) => v + 1);
+      setSuccessMsg("Item draf PO demo berhasil diperbarui.");
+      return;
+    }
+    void runAction(async () => {
+      const updated = await pesananApi.update(activePoId, activePoVersion, [
+        {
+          bahanId: poBahanId,
+          qty: Number(poQty) || 1,
+          satuan: poSatuan,
+          hargaSatuan: Number(poHarga) || 0,
+        },
+      ]);
+      if (typeof updated.version === "number") {
+        setActivePoVersion(updated.version);
+      } else {
+        setActivePoVersion((v) => v + 1);
+      }
+      await syncFromBackend();
+    }, "Item draf PO berhasil diperbarui.");
+  };
+
+  const handleCreateHargaPermintaan = (e: FormEvent) => {
+    e.preventDefault();
+    clearFeedback();
+    if (!hargaMenuId || !Number(hargaBaruInput)) {
+      setErrorMsg("Pilih menu dan masukkan harga jual baru.");
+      return;
+    }
+    if (isDemoMode) {
+      setActiveHargaReqId(`demo-harga-${Date.now()}`);
+      setSuccessMsg(
+        "Usulan perubahan harga demo dibuat & diajukan ke Gerbang 2 Approval."
+      );
+      return;
+    }
+    void runAction(async () => {
+      const created = await hargaApi.createPermintaan({
+        menuId: hargaMenuId,
+        hargaBaru: Number(hargaBaruInput),
+        alasan: hargaAlasan.trim() || "Penyesuaian harga operasional",
+      });
+      setActiveHargaReqId(created.id);
+      await hargaApi.ajukanApproval(created.id);
+      await syncFromBackend();
+    }, "Usulan perubahan harga dikirim ke Approval Center Pemilik.");
+  };
+
+  const handleTerapkanHarga = () => {
+    clearFeedback();
+    if (!activeHargaReqId) {
+      setErrorMsg("Masukkan atau buat ID usulan harga terlebih dahulu.");
+      return;
+    }
+    if (isDemoMode) {
+      setSuccessMsg("Mode Demo: perubahan harga diterapkan ke Master Menu.");
+      return;
+    }
+    void runAction(async () => {
+      await hargaApi.terapkan(activeHargaReqId);
+      await syncFromBackend();
+    }, "Perubahan harga jual berhasil diterapkan ke Master Menu.");
+  };
+
+  const handleSaveEvaluasiPengaturan = (e: FormEvent) => {
+    e.preventDefault();
+    clearFeedback();
+    if (isDemoMode) {
+      setSuccessMsg(
+        "Mode Demo: pengaturan evaluasi harian diperbarui. Masuk sebagai Pemilik untuk menyimpan permanen."
+      );
+      return;
+    }
+    void runAction(async () => {
+      await evaluasiApi.updatePengaturan({
+        aktif: evalAktif,
+        jamEvaluasiHarian: evalJam,
+        maksRonde: Math.min(3, Math.max(1, Number(evalMaksRonde) || 2)),
+        autoSaranHarga: evalAutoHarga,
+      });
+    }, "Pengaturan evaluasi harian berhasil disimpan.");
   };
 
   const handleCreatePoDraft = (e: FormEvent) => {
@@ -1805,6 +1960,97 @@ export function OperationsPage() {
                     </div>
                   </div>
                 )}
+
+                {/* Usulan & Terapkan Perubahan Harga (Accordion ringkas) */}
+                <details className="mt-1 rounded-[18px] border border-mint-outline bg-mint-subtle/75 p-3.5">
+                  <summary className="cursor-pointer list-none text-[13px] font-bold text-mint-ink">
+                    Ajukan &amp; Terapkan Perubahan Harga Menu
+                  </summary>
+                  <p className="mt-1 text-[11px] text-mint-muted">
+                    Ajukan perubahan harga ke Approval Center, lalu terapkan
+                    setelah disetujui Pemilik.
+                  </p>
+                  <form
+                    onSubmit={handleCreateHargaPermintaan}
+                    className="mt-2.5 flex flex-col gap-2"
+                  >
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor="harga-menu-select"
+                          className="text-[11px] font-semibold text-mint-ink"
+                        >
+                          Pilih Menu
+                        </label>
+                        <select
+                          id="harga-menu-select"
+                          value={hargaMenuId}
+                          onChange={(e) => setHargaMenuId(e.target.value)}
+                          className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none"
+                        >
+                          <option value="">Pilih menu</option>
+                          {menuOptions.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.nama} ({formatRupiah(m.hargaJual)})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor="harga-baru-input"
+                          className="text-[11px] font-semibold text-mint-ink"
+                        >
+                          Harga Baru (Rp)
+                        </label>
+                        <input
+                          id="harga-baru-input"
+                          type="number"
+                          min={1000}
+                          value={hargaBaruInput}
+                          onChange={(e) => setHargaBaruInput(e.target.value)}
+                          placeholder="18000"
+                          className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] tabular-nums focus:border-mint-ink focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="harga-alasan-input"
+                        className="text-[11px] font-semibold text-mint-ink"
+                      >
+                        Alasan Perubahan (Opsional)
+                      </label>
+                      <input
+                        id="harga-alasan-input"
+                        type="text"
+                        value={hargaAlasan}
+                        onChange={(e) => setHargaAlasan(e.target.value)}
+                        placeholder="Misal: kenaikan harga bahan baku"
+                        className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <button
+                        type="submit"
+                        disabled={busy || !hargaMenuId || !hargaBaruInput}
+                        className="min-h-[36px] rounded-full bg-mint-ink px-4 text-[12px] font-semibold text-mint-on-dark disabled:opacity-45"
+                      >
+                        Ajukan Ubah Harga
+                      </button>
+                      <button
+                        type="button"
+                        disabled={
+                          busy || !activeHargaReqId || !canUseOwnerControls
+                        }
+                        onClick={handleTerapkanHarga}
+                        className="min-h-[36px] rounded-full border border-mint-ink bg-spring-mint px-4 text-[12px] font-semibold text-mint-ink disabled:opacity-45"
+                      >
+                        Terapkan Harga Disetujui
+                      </button>
+                    </div>
+                  </form>
+                </details>
               </section>
             </div>
           )}
@@ -1862,9 +2108,27 @@ export function OperationsPage() {
                     </div>
 
                     <div>
-                      <h2 className="font-display text-[15px] font-bold text-mint-ink">
-                        Opsi Supplier ({restockResult.options?.length ?? 0})
-                      </h2>
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="font-display text-[15px] font-bold text-mint-ink">
+                          Opsi Supplier ({restockResult.options?.length ?? 0})
+                        </h2>
+                        {(restockResult.usulanRestockId ||
+                          restockResult.id) && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={handleRefreshRestockOpsi}
+                            className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-mint-outline bg-mint-card px-2.5 text-[11px] font-semibold text-mint-ink hover:bg-mint-subtle disabled:opacity-50"
+                          >
+                            <ArrowsClockwise
+                              size={12}
+                              weight="bold"
+                              aria-hidden="true"
+                            />
+                            <span>Segarkan Opsi</span>
+                          </button>
+                        )}
+                      </div>
                       <div className="mt-1.5 flex flex-col gap-2">
                         {(restockResult.options ?? []).map((opt, idx) => (
                           <div
@@ -2074,6 +2338,16 @@ export function OperationsPage() {
                   </div>
 
                   <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={
+                        busy || !activePoId || !poBahanId || !canUseOwnerControls
+                      }
+                      onClick={handleUpdatePoDraft}
+                      className="min-h-[38px] rounded-full border border-mint-outline bg-mint-card px-3.5 text-[12px] font-semibold text-mint-ink hover:border-mint-ink disabled:opacity-45"
+                    >
+                      Perbarui Item Draf
+                    </button>
                     <button
                       type="button"
                       disabled={busy || !activePoId}
@@ -3122,6 +3396,84 @@ export function OperationsPage() {
                   >
                     {canUseOwnerControls
                       ? "Simpan Pengaturan"
+                      : "Khusus Pemilik"}
+                  </button>
+                </form>
+
+                {/* Pengaturan Evaluasi Harian */}
+                <form
+                  onSubmit={handleSaveEvaluasiPengaturan}
+                  className="mt-2 flex flex-col gap-2.5 border-t border-mint-outline pt-4"
+                >
+                  <div className="flex flex-col gap-0.5">
+                    <h2 className="font-display text-[16px] font-bold text-mint-ink">
+                      Pengaturan Evaluasi Harian
+                    </h2>
+                    <p className="text-[11px] text-mint-muted">
+                      Atur jadwal tutup hari dan batas ronde kuesioner adaptif.
+                    </p>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-[12px] font-medium text-mint-ink">
+                    <input
+                      type="checkbox"
+                      checked={evalAktif}
+                      onChange={(e) => setEvalAktif(e.target.checked)}
+                    />
+                    <span>Aktifkan Evaluasi Harian Adaptif</span>
+                  </label>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="cfg-eval-jam"
+                        className="text-[12px] font-semibold text-mint-ink"
+                      >
+                        Jam Tutup Hari
+                      </label>
+                      <input
+                        id="cfg-eval-jam"
+                        type="time"
+                        value={evalJam}
+                        onChange={(e) => setEvalJam(e.target.value)}
+                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] tabular-nums text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="cfg-eval-ronde"
+                        className="text-[12px] font-semibold text-mint-ink"
+                      >
+                        Maks. Ronde Tanya
+                      </label>
+                      <input
+                        id="cfg-eval-ronde"
+                        type="number"
+                        min={1}
+                        max={3}
+                        value={evalMaksRonde}
+                        onChange={(e) => setEvalMaksRonde(e.target.value)}
+                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] tabular-nums text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-[12px] font-medium text-mint-ink">
+                    <input
+                      type="checkbox"
+                      checked={evalAutoHarga}
+                      onChange={(e) => setEvalAutoHarga(e.target.checked)}
+                    />
+                    <span>Tampilkan usulan penyesuaian harga otomatis</span>
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={busy || !canUseOwnerControls}
+                    className="mt-0.5 min-h-[40px] rounded-[28px] border border-mint-ink bg-spring-mint px-4 text-[13px] font-semibold text-mint-ink transition-colors hover:bg-spring-mint-hover disabled:opacity-50"
+                  >
+                    {canUseOwnerControls
+                      ? "Simpan Pengaturan Evaluasi"
                       : "Khusus Pemilik"}
                   </button>
                 </form>

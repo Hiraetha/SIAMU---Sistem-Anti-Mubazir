@@ -1776,305 +1776,484 @@ export function OperationsPage() {
           {activeTab === "master" && (
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
               {/* Master Bahan */}
-              <section className="flex flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]">
-                <h1 className="font-display text-[19px] font-bold text-mint-ink">
-                  Master Bahan ({bahanOptions.length})
-                </h1>
+              <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]">
+                <div className="flex flex-col gap-0.5">
+                  <h1 className="font-display text-[19px] font-bold text-mint-ink">
+                    Master Bahan ({bahanOptions.length})
+                  </h1>
+                  <p className="text-[12px] text-mint-muted">
+                    Daftar bahan baku warung, batas stok aman, dan konversi
+                    satuan nota.
+                  </p>
+                </div>
 
                 <form
                   onSubmit={handleCreateBahan}
-                  className="flex flex-col gap-2"
+                  className="flex flex-col gap-2.5"
                 >
-                  <input
-                    aria-label="Nama bahan baru"
-                    type="text"
-                    required
-                    value={newBahanNama}
-                    onChange={(e) => setNewBahanNama(e.target.value)}
-                    placeholder="Nama bahan baru"
-                    className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
-                  />
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      aria-label="Kategori bahan"
-                      type="text"
-                      value={newBahanKategori}
-                      onChange={(e) => setNewBahanKategori(e.target.value)}
-                      placeholder="Kategori"
-                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
-                    />
-                    <select
-                      aria-label="Satuan dasar bahan"
-                      value={newBahanUnit}
-                      onChange={(e) =>
-                        setNewBahanUnit(e.target.value as BaseUnit)
-                      }
-                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="master-bahan-nama"
+                      className="text-[12px] font-semibold text-mint-ink"
                     >
-                      <option value="gram">gram</option>
-                      <option value="ml">ml</option>
-                      <option value="pcs">pcs</option>
-                    </select>
+                      Nama Bahan
+                    </label>
+                    <input
+                      id="master-bahan-nama"
+                      type="text"
+                      required
+                      value={newBahanNama}
+                      onChange={(e) => setNewBahanNama(e.target.value)}
+                      placeholder="Misal: Dada Ayam Fillet"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      aria-label="Stok minimum"
-                      type="number"
-                      value={newBahanMin}
-                      onChange={(e) => setNewBahanMin(e.target.value)}
-                      placeholder="Stok min"
-                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
-                    />
-                    <input
-                      aria-label="Umur simpan default (hari)"
-                      type="number"
-                      value={newBahanUmur}
-                      onChange={(e) => setNewBahanUmur(e.target.value)}
-                      placeholder="Umur hari"
-                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
-                    />
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="master-bahan-kategori"
+                        className="text-[12px] font-semibold text-mint-ink"
+                      >
+                        Kategori
+                      </label>
+                      <input
+                        id="master-bahan-kategori"
+                        type="text"
+                        value={newBahanKategori}
+                        onChange={(e) => setNewBahanKategori(e.target.value)}
+                        placeholder="Protein / Sayur"
+                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="master-bahan-satuan"
+                        className="text-[12px] font-semibold text-mint-ink"
+                      >
+                        Satuan Dasar
+                      </label>
+                      <select
+                        id="master-bahan-satuan"
+                        value={newBahanUnit}
+                        onChange={(e) =>
+                          setNewBahanUnit(e.target.value as BaseUnit)
+                        }
+                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      >
+                        <option value="gram">gram</option>
+                        <option value="ml">ml</option>
+                        <option value="pcs">pcs</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="master-bahan-min"
+                        className="text-[12px] font-semibold text-mint-ink"
+                      >
+                        Stok Minimum ({newBahanUnit})
+                      </label>
+                      <input
+                        id="master-bahan-min"
+                        type="number"
+                        min={0}
+                        value={newBahanMin}
+                        onChange={(e) => setNewBahanMin(e.target.value)}
+                        placeholder="1000"
+                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="master-bahan-umur"
+                        className="text-[12px] font-semibold text-mint-ink"
+                      >
+                        Umur Simpan (Hari)
+                      </label>
+                      <input
+                        id="master-bahan-umur"
+                        type="number"
+                        min={1}
+                        value={newBahanUmur}
+                        onChange={(e) => setNewBahanUmur(e.target.value)}
+                        placeholder="3"
+                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
                   </div>
                   <button
                     type="submit"
                     disabled={busy || !canUseOwnerControls}
-                    className="min-h-[40px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
+                    className="mt-1 min-h-[42px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-50"
                   >
-                    Tambah Bahan
+                    Tambah Bahan Baru
                   </button>
                 </form>
 
                 {/* Alias & Konversi */}
-                <div className="flex flex-col gap-2 border-t border-mint-outline pt-3">
-                  <span className="text-[12px] font-bold text-mint-muted">
-                    Alias &amp; Konversi Satuan
-                  </span>
-                  <select
-                    aria-label="Pilih bahan untuk alias atau konversi"
-                    value={aliasBahanId}
-                    onChange={(e) => setAliasBahanId(e.target.value)}
-                    className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
-                  >
-                    <option value="">Pilih bahan</option>
-                    {bahanOptions.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.nama} ({b.meta})
-                      </option>
-                    ))}
-                  </select>
-                  <div className="flex gap-1.5">
-                    <input
-                      aria-label="Nama alias bahan"
-                      type="text"
-                      value={aliasText}
-                      onChange={(e) => setAliasText(e.target.value)}
-                      placeholder="Alias nota (mis: ayam dada)"
-                      className="min-h-[38px] flex-1 rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
-                    />
-                    <button
-                      type="button"
-                      disabled={
-                        busy ||
-                        !canUseOwnerControls ||
-                        !aliasBahanId ||
-                        !aliasText.trim()
+                <div className="flex flex-col gap-2.5 rounded-[18px] border border-mint-outline bg-mint-subtle/75 p-3.5">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[13px] font-bold text-mint-ink">
+                      Alias &amp; Konversi Satuan
+                    </span>
+                    <span className="text-[11px] text-mint-muted">
+                      Cocokkan nama atau satuan di nota belanja ke satuan dasar.
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="alias-bahan-select"
+                      className="text-[11px] font-semibold text-mint-ink"
+                    >
+                      Pilih Bahan
+                    </label>
+                    <select
+                      id="alias-bahan-select"
+                      value={aliasBahanId}
+                      onChange={(e) => setAliasBahanId(e.target.value)}
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    >
+                      <option value="">Pilih bahan</option>
+                      {bahanOptions.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.nama} ({b.satuan})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="alias-bahan-text"
+                      className="text-[11px] font-semibold text-mint-ink"
+                    >
+                      Nama Lain di Nota (Alias)
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        id="alias-bahan-text"
+                        type="text"
+                        value={aliasText}
+                        onChange={(e) => setAliasText(e.target.value)}
+                        placeholder="Misal: ayam dada"
+                        className="min-h-[38px] flex-1 rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          busy ||
+                          !canUseOwnerControls ||
+                          !aliasBahanId ||
+                          !aliasText.trim()
+                        }
+                        onClick={() => {
+                          if (isDemoMode) {
+                            setSuccessMsg(
+                              `Alias "${aliasText.trim()}" dicatat (Mode Demo).`
+                            );
+                            setAliasText("");
+                            return;
+                          }
+                          void runAction(async () => {
+                            await bahanApi.addAlias(
+                              aliasBahanId,
+                              aliasText.trim()
+                            );
+                            setAliasText("");
+                          }, "Alias bahan ditambahkan.");
+                        }}
+                        className="shrink-0 rounded-full border border-mint-ink bg-mint-card px-3 text-[12px] font-semibold text-mint-ink hover:bg-mint-canvas disabled:opacity-45"
+                      >
+                        + Alias
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="konv-satuan"
+                        className="text-[11px] font-semibold text-mint-ink"
+                      >
+                        Satuan Beli
+                      </label>
+                      <input
+                        id="konv-satuan"
+                        type="text"
+                        value={konvSatuan}
+                        onChange={(e) => setKonvSatuan(e.target.value)}
+                        placeholder="kg / ikat"
+                        className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="konv-faktor"
+                        className="text-[11px] font-semibold text-mint-ink"
+                      >
+                        Isi (Satuan Dasar)
+                      </label>
+                      <input
+                        id="konv-faktor"
+                        type="number"
+                        min={0.01}
+                        step="any"
+                        value={konvFaktor}
+                        onChange={(e) => setKonvFaktor(e.target.value)}
+                        placeholder="1000"
+                        className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !canUseOwnerControls || !aliasBahanId}
+                    onClick={() => {
+                      if (isDemoMode) {
+                        setSuccessMsg(
+                          `Konversi 1 ${konvSatuan} = ${konvFaktor} satuan dasar dicatat (Mode Demo).`
+                        );
+                        return;
                       }
-                      onClick={() => {
-                        if (isDemoMode) {
-                          setSuccessMsg(
-                            `Alias "${aliasText.trim()}" dicatat (Mode Demo).`
-                          );
-                          setAliasText("");
-                          return;
-                        }
-                        void runAction(async () => {
-                          await bahanApi.addAlias(
-                            aliasBahanId,
-                            aliasText.trim()
-                          );
-                          setAliasText("");
-                        }, "Alias bahan ditambahkan.");
-                      }}
-                      className="rounded-full border border-mint-ink px-3 text-[12px] font-semibold disabled:opacity-45"
-                    >
-                      +Alias
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <input
-                      aria-label="Satuan konversi"
-                      type="text"
-                      value={konvSatuan}
-                      onChange={(e) => setKonvSatuan(e.target.value)}
-                      placeholder="kg / ikat"
-                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
-                    />
-                    <input
-                      aria-label="Faktor ke satuan dasar"
-                      type="number"
-                      value={konvFaktor}
-                      onChange={(e) => setKonvFaktor(e.target.value)}
-                      placeholder="1000"
-                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
-                    />
-                    <button
-                      type="button"
-                      disabled={busy || !canUseOwnerControls || !aliasBahanId}
-                      onClick={() => {
-                        if (isDemoMode) {
-                          setSuccessMsg(
-                            `Konversi 1 ${konvSatuan} = ${konvFaktor} satuan dasar dicatat (Mode Demo).`
-                          );
-                          return;
-                        }
-                        void runAction(async () => {
-                          await bahanApi.addKonversi(
-                            aliasBahanId,
-                            konvSatuan,
-                            Number(konvFaktor) || 1
-                          );
-                        }, "Konversi satuan disimpan.");
-                      }}
-                      className="rounded-full border border-mint-ink bg-spring-mint text-[12px] font-semibold disabled:opacity-45"
-                    >
-                      +Konversi
-                    </button>
-                  </div>
+                      void runAction(async () => {
+                        await bahanApi.addKonversi(
+                          aliasBahanId,
+                          konvSatuan,
+                          Number(konvFaktor) || 1
+                        );
+                      }, "Konversi satuan disimpan.");
+                    }}
+                    className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint text-[12px] font-semibold text-mint-ink hover:bg-spring-mint-hover disabled:opacity-45"
+                  >
+                    + Simpan Konversi Satuan
+                  </button>
                 </div>
               </section>
 
               {/* Master Menu & Resep + HPP Snapshot */}
-              <section className="flex flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]">
-                <h2 className="font-display text-[19px] font-bold text-mint-ink">
-                  Master Menu &amp; Resep ({menuOptions.length})
-                </h2>
+              <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]">
+                <div className="flex flex-col gap-0.5">
+                  <h2 className="font-display text-[19px] font-bold text-mint-ink">
+                    Master Menu &amp; Resep ({menuOptions.length})
+                  </h2>
+                  <p className="text-[12px] text-mint-muted">
+                    Kelola menu jualan, takaran resep per porsi, panduan masak,
+                    dan foto AI.
+                  </p>
+                </div>
 
                 <form
                   onSubmit={handleCreateMenu}
-                  className="flex flex-col gap-2"
+                  className="flex flex-col gap-2.5"
                 >
-                  <input
-                    aria-label="Nama menu baru"
-                    type="text"
-                    required
-                    value={newMenuNama}
-                    onChange={(e) => setNewMenuNama(e.target.value)}
-                    placeholder="Nama menu baru"
-                    className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
-                  />
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="master-menu-nama"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Nama Menu
+                    </label>
                     <input
-                      aria-label="Kategori menu"
+                      id="master-menu-nama"
+                      type="text"
+                      required
+                      value={newMenuNama}
+                      onChange={(e) => setNewMenuNama(e.target.value)}
+                      placeholder="Misal: Ayam Suwir Kemangi"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="master-menu-kategori"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Kategori Menu
+                    </label>
+                    <input
+                      id="master-menu-kategori"
                       type="text"
                       value={newMenuKategori}
                       onChange={(e) => setNewMenuKategori(e.target.value)}
-                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-2 text-[12px]"
+                      placeholder="Lauk Utama / Sayur / Minuman"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
                     />
-                    <input
-                      aria-label="Harga jual Rp"
-                      type="number"
-                      value={newMenuHarga}
-                      onChange={(e) => setNewMenuHarga(e.target.value)}
-                      placeholder="Harga"
-                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-2 text-[12px]"
-                    />
-                    <input
-                      aria-label="Target margin persen"
-                      type="number"
-                      value={newMenuMargin}
-                      onChange={(e) => setNewMenuMargin(e.target.value)}
-                      placeholder="Margin %"
-                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-2 text-[12px]"
-                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="master-menu-harga"
+                        className="text-[12px] font-semibold text-mint-ink"
+                      >
+                        Harga Jual (Rp)
+                      </label>
+                      <input
+                        id="master-menu-harga"
+                        type="number"
+                        min={0}
+                        value={newMenuHarga}
+                        onChange={(e) => setNewMenuHarga(e.target.value)}
+                        placeholder="16000"
+                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="master-menu-margin"
+                        className="text-[12px] font-semibold text-mint-ink"
+                      >
+                        Target Margin (%)
+                      </label>
+                      <input
+                        id="master-menu-margin"
+                        type="number"
+                        min={1}
+                        max={90}
+                        value={newMenuMargin}
+                        onChange={(e) => setNewMenuMargin(e.target.value)}
+                        placeholder="40"
+                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
                   </div>
                   <button
                     type="submit"
                     disabled={busy || !canUseOwnerControls}
-                    className="min-h-[40px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
+                    className="mt-1 min-h-[42px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-50"
                   >
-                    Tambah Menu
+                    Tambah Menu Baru
                   </button>
                 </form>
 
                 {/* Tambah/Update Resep */}
-                <div className="flex flex-col gap-2 border-t border-mint-outline pt-3">
-                  <span className="text-[12px] font-bold text-mint-muted">
-                    Atur Komposisi Resep Menu
-                  </span>
-                  <select
-                    aria-label="Pilih menu resep"
-                    value={resepMenuId}
-                    onChange={(e) => setResepMenuId(e.target.value)}
-                    className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
-                  >
-                    <option value="">Pilih menu</option>
-                    {menuOptions.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.nama} ({formatRupiah(m.hargaJual)})
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Pilih bahan resep"
-                    value={resepBahanId}
-                    onChange={(e) => setResepBahanId(e.target.value)}
-                    className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
-                  >
-                    <option value="">Pilih bahan</option>
-                    {bahanOptions.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.nama} ({b.satuan})
-                      </option>
-                    ))}
-                  </select>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <input
-                      aria-label="Takaran bahan resep"
-                      type="number"
-                      value={resepQty}
-                      onChange={(e) => setResepQty(e.target.value)}
-                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
-                    />
-                    <select
-                      aria-label="Satuan dasar resep"
-                      value={resepUnit}
-                      onChange={(e) => setResepUnit(e.target.value as BaseUnit)}
-                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
-                    >
-                      <option value="gram">gram</option>
-                      <option value="ml">ml</option>
-                      <option value="pcs">pcs</option>
-                    </select>
-                    <button
-                      type="button"
-                      disabled={
-                        busy ||
-                        !canUseOwnerControls ||
-                        !resepMenuId ||
-                        !resepBahanId
-                      }
-                      onClick={() => {
-                        if (isDemoMode) {
-                          setSuccessMsg(
-                            "Komposisi resep demo diperbarui. Masuk sebagai Pemilik untuk menyimpan ke server."
-                          );
-                          return;
-                        }
-                        void runAction(async () => {
-                          await menuApi.updateResep(resepMenuId, [
-                            {
-                              bahanId: resepBahanId,
-                              qty: Number(resepQty) || 100,
-                              satuanDasar: resepUnit,
-                            },
-                          ]);
-                          await syncFromBackend();
-                        }, "Komposisi resep berhasil diperbarui.");
-                      }}
-                      className="rounded-full border border-mint-ink bg-spring-mint text-[12px] font-semibold disabled:opacity-45"
-                    >
-                      Simpan
-                    </button>
+                <div className="flex flex-col gap-2.5 rounded-[18px] border border-mint-outline bg-mint-subtle/75 p-3.5">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[13px] font-bold text-mint-ink">
+                      Atur Komposisi Resep &amp; AI Menu
+                    </span>
+                    <span className="text-[11px] text-mint-muted">
+                      Pilih menu untuk mengatur takaran bahan, panduan masak,
+                      atau foto menu AI.
+                    </span>
                   </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="resep-menu-select"
+                      className="text-[11px] font-semibold text-mint-ink"
+                    >
+                      Pilih Menu
+                    </label>
+                    <select
+                      id="resep-menu-select"
+                      value={resepMenuId}
+                      onChange={(e) => setResepMenuId(e.target.value)}
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    >
+                      <option value="">Pilih menu</option>
+                      {menuOptions.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.nama} ({formatRupiah(m.hargaJual)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="resep-bahan-select"
+                      className="text-[11px] font-semibold text-mint-ink"
+                    >
+                      Bahan yang Dipakai
+                    </label>
+                    <select
+                      id="resep-bahan-select"
+                      value={resepBahanId}
+                      onChange={(e) => setResepBahanId(e.target.value)}
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    >
+                      <option value="">Pilih bahan</option>
+                      {bahanOptions.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.nama} ({b.satuan})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="resep-qty-input"
+                        className="text-[11px] font-semibold text-mint-ink"
+                      >
+                        Takaran Bahan
+                      </label>
+                      <input
+                        id="resep-qty-input"
+                        type="number"
+                        min={0.01}
+                        step="any"
+                        value={resepQty}
+                        onChange={(e) => setResepQty(e.target.value)}
+                        placeholder="500"
+                        className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="resep-unit-select"
+                        className="text-[11px] font-semibold text-mint-ink"
+                      >
+                        Satuan
+                      </label>
+                      <select
+                        id="resep-unit-select"
+                        value={resepUnit}
+                        onChange={(e) =>
+                          setResepUnit(e.target.value as BaseUnit)
+                        }
+                        className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      >
+                        <option value="gram">gram</option>
+                        <option value="ml">ml</option>
+                        <option value="pcs">pcs</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={
+                      busy ||
+                      !canUseOwnerControls ||
+                      !resepMenuId ||
+                      !resepBahanId
+                    }
+                    onClick={() => {
+                      if (isDemoMode) {
+                        setSuccessMsg(
+                          "Komposisi resep demo diperbarui. Masuk sebagai Pemilik untuk menyimpan ke server."
+                        );
+                        return;
+                      }
+                      void runAction(async () => {
+                        await menuApi.updateResep(resepMenuId, [
+                          {
+                            bahanId: resepBahanId,
+                            qty: Number(resepQty) || 100,
+                            satuanDasar: resepUnit,
+                          },
+                        ]);
+                        await syncFromBackend();
+                      }, "Komposisi resep berhasil diperbarui.");
+                    }}
+                    className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint text-[12px] font-semibold text-mint-ink hover:bg-spring-mint-hover disabled:opacity-45"
+                  >
+                    Simpan Komposisi Resep
+                  </button>
                 </div>
 
                 {/* Detail AI Menu: Buat Panduan Masak & Foto Menu AI */}
@@ -2137,124 +2316,226 @@ export function OperationsPage() {
               </section>
 
               {/* Master Supplier */}
-              <section className="flex flex-col gap-3 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]">
-                <h2 className="font-display text-[19px] font-bold text-mint-ink">
-                  Master Supplier ({supplierOptions.length})
-                </h2>
+              <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)]">
+                <div className="flex flex-col gap-0.5">
+                  <h2 className="font-display text-[19px] font-bold text-mint-ink">
+                    Master Supplier ({supplierOptions.length})
+                  </h2>
+                  <p className="text-[12px] text-mint-muted">
+                    Catat supplier langganan, minimal belanja, ongkir, dan
+                    daftar harganya.
+                  </p>
+                </div>
 
                 <form
                   onSubmit={handleCreateSupplier}
-                  className="flex flex-col gap-2"
+                  className="flex flex-col gap-2.5"
                 >
-                  <input
-                    aria-label="Nama supplier baru"
-                    type="text"
-                    required
-                    value={newSupNama}
-                    onChange={(e) => setNewSupNama(e.target.value)}
-                    placeholder="Nama supplier"
-                    className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
-                  />
-                  <input
-                    aria-label="Kontak WhatsApp supplier"
-                    type="text"
-                    value={newSupWa}
-                    onChange={(e) => setNewSupWa(e.target.value)}
-                    placeholder="Kontak WA (628...)"
-                    className="min-h-[40px] rounded-[12px] border border-mint-outline px-3 text-[13px]"
-                  />
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="master-sup-nama"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Nama Supplier / Toko
+                    </label>
                     <input
-                      aria-label="Lead time hari"
-                      type="number"
-                      value={newSupLead}
-                      onChange={(e) => setNewSupLead(e.target.value)}
-                      placeholder="Lead (h)"
-                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-2 text-[12px]"
+                      id="master-sup-nama"
+                      type="text"
+                      required
+                      value={newSupNama}
+                      onChange={(e) => setNewSupNama(e.target.value)}
+                      placeholder="Misal: Agen Sembako Barokah"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
                     />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="master-sup-wa"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Nomor WhatsApp Supplier
+                    </label>
                     <input
-                      aria-label="Minimum order Rp"
-                      type="number"
-                      value={newSupMinOrder}
-                      onChange={(e) => setNewSupMinOrder(e.target.value)}
-                      placeholder="Min Order"
-                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-2 text-[12px]"
+                      id="master-sup-wa"
+                      type="text"
+                      value={newSupWa}
+                      onChange={(e) => setNewSupWa(e.target.value)}
+                      placeholder="6281234567890"
+                      className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
                     />
-                    <input
-                      aria-label="Biaya kirim Rp"
-                      type="number"
-                      value={newSupOngkir}
-                      onChange={(e) => setNewSupOngkir(e.target.value)}
-                      placeholder="Ongkir"
-                      className="min-h-[40px] rounded-[12px] border border-mint-outline px-2 text-[12px]"
-                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="master-sup-lead"
+                        className="text-[11px] font-semibold text-mint-ink"
+                      >
+                        Kirim (Hari)
+                      </label>
+                      <input
+                        id="master-sup-lead"
+                        type="number"
+                        min={0}
+                        value={newSupLead}
+                        onChange={(e) => setNewSupLead(e.target.value)}
+                        placeholder="1"
+                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-2.5 text-[12px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="master-sup-min"
+                        className="text-[11px] font-semibold text-mint-ink"
+                      >
+                        Min. Belanja
+                      </label>
+                      <input
+                        id="master-sup-min"
+                        type="number"
+                        min={0}
+                        value={newSupMinOrder}
+                        onChange={(e) => setNewSupMinOrder(e.target.value)}
+                        placeholder="100000"
+                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-2.5 text-[12px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="master-sup-ongkir"
+                        className="text-[11px] font-semibold text-mint-ink"
+                      >
+                        Ongkir (Rp)
+                      </label>
+                      <input
+                        id="master-sup-ongkir"
+                        type="number"
+                        min={0}
+                        value={newSupOngkir}
+                        onChange={(e) => setNewSupOngkir(e.target.value)}
+                        placeholder="10000"
+                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-2.5 text-[12px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
                   </div>
                   <button
                     type="submit"
                     disabled={busy || !canUseOwnerControls}
-                    className="min-h-[40px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark disabled:opacity-50"
+                    className="mt-1 min-h-[42px] rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-50"
                   >
-                    Tambah Supplier
+                    Tambah Supplier Baru
                   </button>
                 </form>
 
                 {/* Harga Kemasan Supplier */}
-                <div className="flex flex-col gap-2 border-t border-mint-outline pt-3">
-                  <span className="text-[12px] font-bold text-mint-muted">
-                    Catat Harga Bahan Supplier
-                  </span>
-                  <select
-                    aria-label="Pilih supplier harga"
-                    value={supHargaSupId}
-                    onChange={(e) => setSupHargaSupId(e.target.value)}
-                    className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
-                  >
-                    <option value="">Pilih supplier</option>
-                    {supplierOptions.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.nama}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Pilih bahan harga supplier"
-                    value={supHargaBahanId}
-                    onChange={(e) => setSupHargaBahanId(e.target.value)}
-                    className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
-                  >
-                    <option value="">Pilih bahan</option>
-                    {bahanOptions.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.nama}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="grid grid-cols-3 gap-1.5">
+                <div className="flex flex-col gap-2.5 rounded-[18px] border border-mint-outline bg-mint-subtle/75 p-3.5">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[13px] font-bold text-mint-ink">
+                      Catat Harga Bahan Supplier
+                    </span>
+                    <span className="text-[11px] text-mint-muted">
+                      Dipakai sistem untuk membandingkan supplier termurah saat
+                      restock.
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="sup-harga-supplier"
+                      className="text-[11px] font-semibold text-mint-ink"
+                    >
+                      Pilih Supplier
+                    </label>
+                    <select
+                      id="sup-harga-supplier"
+                      value={supHargaSupId}
+                      onChange={(e) => setSupHargaSupId(e.target.value)}
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    >
+                      <option value="">Pilih supplier</option>
+                      {supplierOptions.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.nama}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="sup-harga-bahan"
+                      className="text-[11px] font-semibold text-mint-ink"
+                    >
+                      Pilih Bahan
+                    </label>
+                    <select
+                      id="sup-harga-bahan"
+                      value={supHargaBahanId}
+                      onChange={(e) => setSupHargaBahanId(e.target.value)}
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    >
+                      <option value="">Pilih bahan</option>
+                      {bahanOptions.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.nama} ({b.satuan})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="sup-harga-nominal"
+                      className="text-[11px] font-semibold text-mint-ink"
+                    >
+                      Harga per Kemasan (Rp)
+                    </label>
                     <input
-                      aria-label="Harga kemasan Rp"
+                      id="sup-harga-nominal"
                       type="number"
+                      min={0}
                       value={supHargaNominal}
                       onChange={(e) => setSupHargaNominal(e.target.value)}
-                      placeholder="Harga Rp"
-                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
-                    />
-                    <input
-                      aria-label="Satuan kemasan"
-                      type="text"
-                      value={supHargaKemasan}
-                      onChange={(e) => setSupHargaKemasan(e.target.value)}
-                      placeholder="kg / karung"
-                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
-                    />
-                    <input
-                      aria-label="Isi kemasan dalam satuan dasar"
-                      type="number"
-                      value={supHargaIsiDasar}
-                      onChange={(e) => setSupHargaIsiDasar(e.target.value)}
-                      placeholder="Isi dasar"
-                      className="min-h-[38px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
+                      placeholder="45000"
+                      className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
                     />
                   </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="sup-harga-kemasan"
+                        className="text-[11px] font-semibold text-mint-ink"
+                      >
+                        Satuan Kemasan
+                      </label>
+                      <input
+                        id="sup-harga-kemasan"
+                        type="text"
+                        value={supHargaKemasan}
+                        onChange={(e) => setSupHargaKemasan(e.target.value)}
+                        placeholder="kg / karung"
+                        className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="sup-harga-isi"
+                        className="text-[11px] font-semibold text-mint-ink"
+                      >
+                        Isi (Satuan Dasar)
+                      </label>
+                      <input
+                        id="sup-harga-isi"
+                        type="number"
+                        min={1}
+                        value={supHargaIsiDasar}
+                        onChange={(e) => setSupHargaIsiDasar(e.target.value)}
+                        placeholder="1000"
+                        className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      />
+                    </div>
+                  </div>
+
                   <button
                     type="button"
                     disabled={
@@ -2281,7 +2562,7 @@ export function OperationsPage() {
                         await syncFromBackend();
                       }, "Harga supplier berhasil dicatat.");
                     }}
-                    className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint text-[12px] font-semibold disabled:opacity-45"
+                    className="min-h-[38px] rounded-full border border-mint-ink bg-spring-mint text-[12px] font-semibold text-mint-ink hover:bg-spring-mint-hover disabled:opacity-45"
                   >
                     Simpan Harga Supplier
                   </button>

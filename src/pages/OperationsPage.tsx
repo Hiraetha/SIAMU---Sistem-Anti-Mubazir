@@ -147,6 +147,21 @@ export function OperationsPage() {
   const [editMenuKategori, setEditMenuKategori] = useState("Lauk Utama");
   const [editMenuHarga, setEditMenuHarga] = useState("");
 
+  const [editBahanModalOpen, setEditBahanModalOpen] = useState(false);
+  const [confirmDeactivateBahan, setConfirmDeactivateBahan] = useState(false);
+  const [editBahanNama, setEditBahanNama] = useState("");
+  const [editBahanKategori, setEditBahanKategori] = useState("Protein");
+  const [editBahanMin, setEditBahanMin] = useState("1000");
+  const [editBahanUmur, setEditBahanUmur] = useState("3");
+
+  const [editSupModalOpen, setEditSupModalOpen] = useState(false);
+  const [confirmDeactivateSup, setConfirmDeactivateSup] = useState(false);
+  const [editSupNama, setEditSupNama] = useState("");
+  const [editSupWa, setEditSupWa] = useState("");
+  const [editSupLead, setEditSupLead] = useState("1");
+  const [editSupMinOrder, setEditSupMinOrder] = useState("0");
+  const [editSupOngkir, setEditSupOngkir] = useState("0");
+
   const [newSupNama, setNewSupNama] = useState("");
   const [newSupWa, setNewSupWa] = useState("");
   const [newSupLead, setNewSupLead] = useState("1");
@@ -787,14 +802,99 @@ export function OperationsPage() {
     selectedMasterMenu?.hargaJual,
   ]);
 
+  const selectedMasterBahan = !aliasBahanId
+    ? null
+    : !isDemoMode
+      ? (liveBahan.find((b) => b.id === aliasBahanId) ?? null)
+      : (() => {
+          const demo = ingredients.find((i) => i.id === aliasBahanId);
+          if (!demo) return null;
+          return {
+            id: demo.id,
+            nama: demo.nama,
+            kategori: demo.kategori,
+            satuanDasar: (demo.satuan === "ml" || demo.satuan === "pcs"
+              ? demo.satuan
+              : "gram") as BaseUnit,
+            stokMinimum: demo.stokMinimum,
+            umurSimpanDefaultHari: Math.max(1, demo.sisaHari || 3),
+            version: 1,
+          };
+        })();
+
+  const selectedMasterSupplier = !supHargaSupId
+    ? null
+    : !isDemoMode
+      ? (liveSuppliers.find((s) => s.id === supHargaSupId) ?? null)
+      : (() => {
+          const demo = suppliers.find((s) => s.id === supHargaSupId);
+          if (!demo) return null;
+          return {
+            id: demo.id,
+            nama: demo.nama,
+            kontakWa: "",
+            leadTimeHari: 1,
+            minimumOrder: demo.gratisOngkirMin ?? 0,
+            biayaKirim: demo.ongkir ?? 0,
+            version: 1,
+          };
+        })();
+
   useEffect(() => {
-    if (!editMenuModalOpen) return;
+    if (!selectedMasterBahan) {
+      setEditBahanNama("");
+      setEditBahanKategori("Protein");
+      setEditBahanMin("1000");
+      setEditBahanUmur("3");
+      return;
+    }
+    setEditBahanNama(selectedMasterBahan.nama);
+    setEditBahanKategori(selectedMasterBahan.kategori || "Protein");
+    setEditBahanMin(String(selectedMasterBahan.stokMinimum ?? 0));
+    setEditBahanUmur(String(selectedMasterBahan.umurSimpanDefaultHari ?? 3));
+  }, [
+    selectedMasterBahan?.id,
+    selectedMasterBahan?.nama,
+    selectedMasterBahan?.kategori,
+    selectedMasterBahan?.stokMinimum,
+    selectedMasterBahan?.umurSimpanDefaultHari,
+  ]);
+
+  useEffect(() => {
+    if (!selectedMasterSupplier) {
+      setEditSupNama("");
+      setEditSupWa("");
+      setEditSupLead("1");
+      setEditSupMinOrder("0");
+      setEditSupOngkir("0");
+      return;
+    }
+    setEditSupNama(selectedMasterSupplier.nama);
+    setEditSupWa(selectedMasterSupplier.kontakWa ?? "");
+    setEditSupLead(String(selectedMasterSupplier.leadTimeHari ?? 1));
+    setEditSupMinOrder(String(selectedMasterSupplier.minimumOrder ?? 0));
+    setEditSupOngkir(String(selectedMasterSupplier.biayaKirim ?? 0));
+  }, [
+    selectedMasterSupplier?.id,
+    selectedMasterSupplier?.nama,
+    selectedMasterSupplier?.kontakWa,
+    selectedMasterSupplier?.leadTimeHari,
+    selectedMasterSupplier?.minimumOrder,
+    selectedMasterSupplier?.biayaKirim,
+  ]);
+
+  useEffect(() => {
+    if (!editMenuModalOpen && !editBahanModalOpen && !editSupModalOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setEditMenuModalOpen(false);
         setConfirmDeactivateMenu(false);
+        setEditBahanModalOpen(false);
+        setConfirmDeactivateBahan(false);
+        setEditSupModalOpen(false);
+        setConfirmDeactivateSup(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -802,7 +902,120 @@ export function OperationsPage() {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKey);
     };
-  }, [editMenuModalOpen]);
+  }, [editMenuModalOpen, editBahanModalOpen, editSupModalOpen]);
+
+  const handleUpdateBahan = (e: FormEvent) => {
+    e.preventDefault();
+    clearFeedback();
+    if (!selectedMasterBahan) return;
+    if (!editBahanNama.trim()) {
+      setErrorMsg("Nama bahan tidak boleh kosong.");
+      return;
+    }
+    if (isDemoMode) {
+      setSuccessMsg(
+        `Mode Demo: bahan diubah menjadi "${editBahanNama.trim()}". Masuk sebagai Pemilik untuk menyimpan permanen.`
+      );
+      setEditBahanModalOpen(false);
+      return;
+    }
+    void runAction(async () => {
+      await bahanApi.update(
+        selectedMasterBahan.id,
+        selectedMasterBahan.version ?? 1,
+        {
+          nama: editBahanNama.trim(),
+          kategori: editBahanKategori.trim() || "Protein",
+          stokMinimum: Number(editBahanMin) || 0,
+          umurSimpanDefaultHari: Number(editBahanUmur) || 3,
+        }
+      );
+      setEditBahanModalOpen(false);
+      await syncFromBackend();
+    }, `Bahan berhasil diperbarui menjadi "${editBahanNama.trim()}".`);
+  };
+
+  const handleDeactivateBahan = () => {
+    clearFeedback();
+    if (!selectedMasterBahan) return;
+    if (isDemoMode) {
+      setSuccessMsg(
+        `Mode Demo: bahan "${selectedMasterBahan.nama}" ditandai nonaktif.`
+      );
+      setAliasBahanId("");
+      setConfirmDeactivateBahan(false);
+      setEditBahanModalOpen(false);
+      return;
+    }
+    void runAction(async () => {
+      await bahanApi.update(
+        selectedMasterBahan.id,
+        selectedMasterBahan.version ?? 1,
+        { aktif: false }
+      );
+      setAliasBahanId("");
+      setConfirmDeactivateBahan(false);
+      setEditBahanModalOpen(false);
+      await syncFromBackend();
+    }, `Bahan "${selectedMasterBahan.nama}" berhasil dinonaktifkan.`);
+  };
+
+  const handleUpdateSupplier = (e: FormEvent) => {
+    e.preventDefault();
+    clearFeedback();
+    if (!selectedMasterSupplier) return;
+    if (!editSupNama.trim()) {
+      setErrorMsg("Nama supplier tidak boleh kosong.");
+      return;
+    }
+    if (isDemoMode) {
+      setSuccessMsg(
+        `Mode Demo: supplier diubah menjadi "${editSupNama.trim()}". Masuk sebagai Pemilik untuk menyimpan permanen.`
+      );
+      setEditSupModalOpen(false);
+      return;
+    }
+    void runAction(async () => {
+      await supplierApi.update(
+        selectedMasterSupplier.id,
+        selectedMasterSupplier.version ?? 1,
+        {
+          nama: editSupNama.trim(),
+          kontakWa: editSupWa.trim() || undefined,
+          leadTimeHari: Number(editSupLead) || 0,
+          minimumOrder: Number(editSupMinOrder) || 0,
+          biayaKirim: Number(editSupOngkir) || 0,
+        }
+      );
+      setEditSupModalOpen(false);
+      await syncFromBackend();
+    }, `Supplier berhasil diperbarui menjadi "${editSupNama.trim()}".`);
+  };
+
+  const handleDeactivateSupplier = () => {
+    clearFeedback();
+    if (!selectedMasterSupplier) return;
+    if (isDemoMode) {
+      setSuccessMsg(
+        `Mode Demo: supplier "${selectedMasterSupplier.nama}" ditandai nonaktif.`
+      );
+      setSupHargaSupId("");
+      setConfirmDeactivateSup(false);
+      setEditSupModalOpen(false);
+      return;
+    }
+    void runAction(async () => {
+      await supplierApi.update(
+        selectedMasterSupplier.id,
+        selectedMasterSupplier.version ?? 1,
+        { aktif: false }
+      );
+      setSupHargaSupId("");
+      setConfirmDeactivateSup(false);
+      setEditSupModalOpen(false);
+      await syncFromBackend();
+    }, `Supplier "${selectedMasterSupplier.nama}" berhasil dinonaktifkan.`);
+  };
 
   const handleUpdateMenu = (e: FormEvent) => {
     e.preventDefault();
@@ -2079,19 +2292,41 @@ export function OperationsPage() {
                     >
                       Pilih Bahan
                     </label>
-                    <select
-                      id="alias-bahan-select"
-                      value={aliasBahanId}
-                      onChange={(e) => setAliasBahanId(e.target.value)}
-                      className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                    >
-                      <option value="">Pilih bahan</option>
-                      {bahanOptions.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.nama} ({b.satuan})
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center gap-2">
+                      <select
+                        id="alias-bahan-select"
+                        value={aliasBahanId}
+                        onChange={(e) => setAliasBahanId(e.target.value)}
+                        className="min-h-[38px] min-w-0 flex-1 rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      >
+                        <option value="">Pilih bahan</option>
+                        {bahanOptions.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.nama} ({b.satuan})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={
+                          busy || !selectedMasterBahan || !canUseOwnerControls
+                        }
+                        onClick={() => {
+                          setConfirmDeactivateBahan(false);
+                          setEditBahanModalOpen(true);
+                        }}
+                        aria-label="Edit nama dan detail bahan"
+                        title="Ubah nama, kategori, stok minimum, umur simpan, atau nonaktifkan bahan"
+                        className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-[10px] border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-ink transition-colors hover:border-mint-ink hover:bg-mint-subtle disabled:opacity-45"
+                      >
+                        <PencilSimple
+                          size={14}
+                          weight="bold"
+                          aria-hidden="true"
+                        />
+                        <span>Edit Bahan</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex flex-col gap-1">
@@ -2619,19 +2854,43 @@ export function OperationsPage() {
                     >
                       Pilih Supplier
                     </label>
-                    <select
-                      id="sup-harga-supplier"
-                      value={supHargaSupId}
-                      onChange={(e) => setSupHargaSupId(e.target.value)}
-                      className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                    >
-                      <option value="">Pilih supplier</option>
-                      {supplierOptions.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.nama}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center gap-2">
+                      <select
+                        id="sup-harga-supplier"
+                        value={supHargaSupId}
+                        onChange={(e) => setSupHargaSupId(e.target.value)}
+                        className="min-h-[38px] min-w-0 flex-1 rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                      >
+                        <option value="">Pilih supplier</option>
+                        {supplierOptions.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.nama}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={
+                          busy ||
+                          !selectedMasterSupplier ||
+                          !canUseOwnerControls
+                        }
+                        onClick={() => {
+                          setConfirmDeactivateSup(false);
+                          setEditSupModalOpen(true);
+                        }}
+                        aria-label="Edit nama dan detail supplier"
+                        title="Ubah nama, kontak WA, lead time, minimal order, ongkir, atau nonaktifkan supplier"
+                        className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-[10px] border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-ink transition-colors hover:border-mint-ink hover:bg-mint-subtle disabled:opacity-45"
+                      >
+                        <PencilSimple
+                          size={14}
+                          weight="bold"
+                          aria-hidden="true"
+                        />
+                        <span>Edit Supplier</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex flex-col gap-1">
@@ -3252,6 +3511,388 @@ export function OperationsPage() {
                         type="button"
                         disabled={busy || !canUseOwnerControls}
                         onClick={handleDeactivateMenu}
+                        className="min-h-[34px] rounded-full bg-red-600 px-3.5 text-[12px] font-semibold text-white hover:bg-red-700 disabled:opacity-45"
+                      >
+                        Ya, Nonaktifkan
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {editBahanModalOpen &&
+        selectedMasterBahan &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-edit-bahan-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-mint-ink/45 p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setEditBahanModalOpen(false);
+                setConfirmDeactivateBahan(false);
+              }
+            }}
+          >
+            <div className="dash-fade flex w-full max-w-[460px] flex-col gap-4 rounded-tl-[8px] rounded-tr-[32px] rounded-br-[32px] rounded-bl-[32px] border border-mint-ink bg-mint-card p-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)]">
+              <header className="flex items-start justify-between gap-3 border-b border-mint-outline pb-3">
+                <div className="flex flex-col gap-1">
+                  <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-spring-mint px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
+                    <PencilSimple size={12} weight="bold" aria-hidden="true" />
+                    <span>Edit Master Bahan</span>
+                  </span>
+                  <h2
+                    id="modal-edit-bahan-title"
+                    className="font-display text-[19px] font-bold leading-tight text-mint-ink"
+                  >
+                    {selectedMasterBahan.nama}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditBahanModalOpen(false);
+                    setConfirmDeactivateBahan(false);
+                  }}
+                  aria-label="Tutup dialog edit bahan"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
+                >
+                  <X size={16} weight="bold" aria-hidden="true" />
+                </button>
+              </header>
+
+              <form onSubmit={handleUpdateBahan} className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="edit-bahan-nama"
+                    className="text-[12px] font-semibold text-mint-ink"
+                  >
+                    Nama Bahan
+                  </label>
+                  <input
+                    id="edit-bahan-nama"
+                    type="text"
+                    required
+                    value={editBahanNama}
+                    onChange={(e) => setEditBahanNama(e.target.value)}
+                    placeholder="Masukkan nama bahan baru"
+                    className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] font-medium text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="edit-bahan-kategori"
+                    className="text-[12px] font-semibold text-mint-ink"
+                  >
+                    Kategori
+                  </label>
+                  <input
+                    id="edit-bahan-kategori"
+                    type="text"
+                    value={editBahanKategori}
+                    onChange={(e) => setEditBahanKategori(e.target.value)}
+                    placeholder="Protein, Sayur, Sembako..."
+                    className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="edit-bahan-min"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Stok Minimum ({selectedMasterBahan.satuanDasar})
+                    </label>
+                    <input
+                      id="edit-bahan-min"
+                      type="number"
+                      min={0}
+                      value={editBahanMin}
+                      onChange={(e) => setEditBahanMin(e.target.value)}
+                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] tabular-nums text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="edit-bahan-umur"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Umur Simpan (Hari)
+                    </label>
+                    <input
+                      id="edit-bahan-umur"
+                      type="number"
+                      min={1}
+                      value={editBahanUmur}
+                      onChange={(e) => setEditBahanUmur(e.target.value)}
+                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] tabular-nums text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-1 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditBahanModalOpen(false);
+                      setConfirmDeactivateBahan(false);
+                    }}
+                    className="min-h-[42px] rounded-full border border-mint-outline bg-mint-card px-4 text-[13px] font-semibold text-mint-ink hover:bg-mint-subtle"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy || !canUseOwnerControls}
+                    className="min-h-[42px] rounded-full bg-mint-ink px-5 text-[13px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-45"
+                  >
+                    Simpan Perubahan
+                  </button>
+                </div>
+              </form>
+
+              <div className="border-t border-mint-outline pt-3">
+                {!confirmDeactivateBahan ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[12px] text-mint-muted">
+                      Tidak ingin memakai bahan ini lagi?
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy || !canUseOwnerControls}
+                      onClick={() => setConfirmDeactivateBahan(true)}
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border border-red-200 bg-mint-card px-3.5 text-[12px] font-semibold text-red-600 hover:bg-red-50 disabled:opacity-45"
+                    >
+                      <Trash size={14} weight="bold" aria-hidden="true" />
+                      <span>Nonaktifkan Bahan</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2 rounded-[14px] border border-red-200 bg-red-50/70 p-3">
+                    <p className="text-[12px] font-semibold text-red-700">
+                      Yakin menonaktifkan &ldquo;{selectedMasterBahan.nama}
+                      &rdquo;? Bahan ini akan disembunyikan dari daftar aktif.
+                    </p>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeactivateBahan(false)}
+                        className="min-h-[34px] rounded-full border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-ink hover:bg-mint-subtle"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || !canUseOwnerControls}
+                        onClick={handleDeactivateBahan}
+                        className="min-h-[34px] rounded-full bg-red-600 px-3.5 text-[12px] font-semibold text-white hover:bg-red-700 disabled:opacity-45"
+                      >
+                        Ya, Nonaktifkan
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {editSupModalOpen &&
+        selectedMasterSupplier &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-edit-sup-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-mint-ink/45 p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setEditSupModalOpen(false);
+                setConfirmDeactivateSup(false);
+              }
+            }}
+          >
+            <div className="dash-fade flex w-full max-w-[460px] flex-col gap-4 rounded-tl-[8px] rounded-tr-[32px] rounded-br-[32px] rounded-bl-[32px] border border-mint-ink bg-mint-card p-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)]">
+              <header className="flex items-start justify-between gap-3 border-b border-mint-outline pb-3">
+                <div className="flex flex-col gap-1">
+                  <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-spring-mint px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
+                    <PencilSimple size={12} weight="bold" aria-hidden="true" />
+                    <span>Edit Master Supplier</span>
+                  </span>
+                  <h2
+                    id="modal-edit-sup-title"
+                    className="font-display text-[19px] font-bold leading-tight text-mint-ink"
+                  >
+                    {selectedMasterSupplier.nama}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditSupModalOpen(false);
+                    setConfirmDeactivateSup(false);
+                  }}
+                  aria-label="Tutup dialog edit supplier"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
+                >
+                  <X size={16} weight="bold" aria-hidden="true" />
+                </button>
+              </header>
+
+              <form
+                onSubmit={handleUpdateSupplier}
+                className="flex flex-col gap-3"
+              >
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="edit-sup-nama"
+                    className="text-[12px] font-semibold text-mint-ink"
+                  >
+                    Nama Supplier
+                  </label>
+                  <input
+                    id="edit-sup-nama"
+                    type="text"
+                    required
+                    value={editSupNama}
+                    onChange={(e) => setEditSupNama(e.target.value)}
+                    placeholder="Masukkan nama supplier"
+                    className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] font-medium text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="edit-sup-wa"
+                    className="text-[12px] font-semibold text-mint-ink"
+                  >
+                    Kontak WhatsApp
+                  </label>
+                  <input
+                    id="edit-sup-wa"
+                    type="text"
+                    value={editSupWa}
+                    onChange={(e) => setEditSupWa(e.target.value)}
+                    placeholder="6281234567890"
+                    className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="edit-sup-lead"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Lead Time (Hari)
+                    </label>
+                    <input
+                      id="edit-sup-lead"
+                      type="number"
+                      min={0}
+                      value={editSupLead}
+                      onChange={(e) => setEditSupLead(e.target.value)}
+                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-subtle px-2.5 text-[13px] tabular-nums text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="edit-sup-min"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Min. Belanja
+                    </label>
+                    <input
+                      id="edit-sup-min"
+                      type="number"
+                      min={0}
+                      value={editSupMinOrder}
+                      onChange={(e) => setEditSupMinOrder(e.target.value)}
+                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-subtle px-2.5 text-[13px] tabular-nums text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="edit-sup-ongkir"
+                      className="text-[12px] font-semibold text-mint-ink"
+                    >
+                      Ongkir (Rp)
+                    </label>
+                    <input
+                      id="edit-sup-ongkir"
+                      type="number"
+                      min={0}
+                      value={editSupOngkir}
+                      onChange={(e) => setEditSupOngkir(e.target.value)}
+                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-subtle px-2.5 text-[13px] tabular-nums text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none focus:ring-1 focus:ring-mint-ink"
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-1 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditSupModalOpen(false);
+                      setConfirmDeactivateSup(false);
+                    }}
+                    className="min-h-[42px] rounded-full border border-mint-outline bg-mint-card px-4 text-[13px] font-semibold text-mint-ink hover:bg-mint-subtle"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy || !canUseOwnerControls}
+                    className="min-h-[42px] rounded-full bg-mint-ink px-5 text-[13px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-45"
+                  >
+                    Simpan Perubahan
+                  </button>
+                </div>
+              </form>
+
+              <div className="border-t border-mint-outline pt-3">
+                {!confirmDeactivateSup ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[12px] text-mint-muted">
+                      Tidak ingin memakai supplier ini lagi?
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy || !canUseOwnerControls}
+                      onClick={() => setConfirmDeactivateSup(true)}
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border border-red-200 bg-mint-card px-3.5 text-[12px] font-semibold text-red-600 hover:bg-red-50 disabled:opacity-45"
+                    >
+                      <Trash size={14} weight="bold" aria-hidden="true" />
+                      <span>Nonaktifkan Supplier</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2 rounded-[14px] border border-red-200 bg-red-50/70 p-3">
+                    <p className="text-[12px] font-semibold text-red-700">
+                      Yakin menonaktifkan &ldquo;{selectedMasterSupplier.nama}
+                      &rdquo;? Supplier ini akan disembunyikan dari daftar
+                      aktif.
+                    </p>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeactivateSup(false)}
+                        className="min-h-[34px] rounded-full border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-ink hover:bg-mint-subtle"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || !canUseOwnerControls}
+                        onClick={handleDeactivateSupplier}
                         className="min-h-[34px] rounded-full bg-red-600 px-3.5 text-[12px] font-semibold text-white hover:bg-red-700 disabled:opacity-45"
                       >
                         Ya, Nonaktifkan

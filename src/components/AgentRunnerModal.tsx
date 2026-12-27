@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
+  ArrowLeft,
   ArrowSquareOut,
   CheckCircle,
   CircleNotch,
@@ -300,7 +301,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
       setSelectedRun(detail);
       setStatusMsg(
         detail.status === "menunggu_jawaban" && detail.sesiPertanyaanAktif
-          ? "Agen membutuhkan konfirmasi singkat Anda. Jawab pertanyaan di sebelah kanan untuk melanjutkan."
+          ? "Agen membutuhkan konfirmasi singkat Anda. Jawab pertanyaan di bawah untuk melanjutkan."
           : "Agen AI selesai dijalankan. Tinjau ringkasan HPP, draf resep, atau terapkan rencana ke Menu Harian."
       );
       await syncFromBackend();
@@ -783,7 +784,109 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
           ))}
         </div>
 
-        {activeTab === "rencana" && (
+        {activeTab === "rencana" &&
+          selectedRun?.status === "menunggu_jawaban" &&
+          selectedRun.sesiPertanyaanAktif && (
+            <form
+              onSubmit={handleSubmitAgentAnswers}
+              className="flex min-h-0 flex-1 flex-col gap-3"
+            >
+              {/* Top focused bar (tanpa kotak bertumpuk) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mint-outline pb-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRun(null)}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-mint-outline bg-mint-subtle px-3 text-[12px] font-semibold text-mint-ink hover:bg-mint-card"
+                  >
+                    <ArrowLeft size={14} weight="bold" aria-hidden="true" />
+                    <span>Kembali</span>
+                  </button>
+                  <span className="font-display text-[16px] font-bold text-mint-ink">
+                    Konfirmasi Agen · Ronde{" "}
+                    {selectedRun.sesiPertanyaanAktif.ronde}/
+                    {selectedRun.sesiPertanyaanAktif.maksRonde}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-spring-mint px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
+                    {selectedRun.sesiPertanyaanAktif.pertanyaan.length}{" "}
+                    pertanyaan
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCancelRun(selectedRun.id)}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-mint-outline bg-mint-card px-3 text-[11px] font-semibold text-mint-muted hover:border-red-300 hover:bg-red-50 hover:text-red-600"
+                  >
+                    <StopCircle size={13} weight="bold" aria-hidden="true" />
+                    <span>Batalkan Sesi</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Full-width QuestionCard list */}
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-1">
+                {selectedRun.sesiPertanyaanAktif.pertanyaan.map(
+                  (pertanyaan, idx) => (
+                    <QuestionCard
+                      key={pertanyaan.id}
+                      pertanyaan={pertanyaan}
+                      index={idx}
+                      answer={agentAnswers[pertanyaan.id]}
+                      isOwner={isOwner}
+                      isDemoMode={!isAuthenticated}
+                      onAnswerChange={(next) =>
+                        setAgentAnswers((prev) => ({
+                          ...prev,
+                          [pertanyaan.id]: next,
+                        }))
+                      }
+                    />
+                  )
+                )}
+              </div>
+
+              {/* Fixed bottom submit bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-mint-outline pt-3">
+                <span className="text-[12px] text-mint-muted">
+                  Pertanyaan yang belum dipilih otomatis dikirim sebagai{" "}
+                  <strong className="text-mint-ink">Lewati</strong>.
+                </span>
+                <button
+                  type="submit"
+                  disabled={submittingAnswers}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[28px] bg-mint-ink px-6 text-[13px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-50"
+                >
+                  {submittingAnswers ? (
+                    <CircleNotch
+                      size={15}
+                      weight="bold"
+                      aria-hidden="true"
+                      className="animate-spin"
+                    />
+                  ) : (
+                    <PaperPlaneTilt
+                      size={15}
+                      weight="bold"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>
+                    {submittingAnswers
+                      ? "Mengirim Jawaban..."
+                      : "Kirim Jawaban ke Agen"}
+                  </span>
+                </button>
+              </div>
+            </form>
+          )}
+
+        {activeTab === "rencana" &&
+          !(
+            selectedRun?.status === "menunggu_jawaban" &&
+            selectedRun.sesiPertanyaanAktif
+          ) && (
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-1.5 md:grid-cols-12">
           {/* Left: Trigger form */}
           <form
@@ -942,74 +1045,6 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                     {selectedRun.ringkasan}
                   </p>
                 )}
-
-                {/* Alur Tanya Pemilik (reuse QuestionCard dari Evaluasi) */}
-                {selectedRun.status === "menunggu_jawaban" &&
-                  selectedRun.sesiPertanyaanAktif && (
-                    <form
-                      onSubmit={handleSubmitAgentAnswers}
-                      className="flex flex-col gap-3 rounded-[14px] border border-mint-ink bg-mint-canvas p-3"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-display text-[14px] font-bold text-mint-ink">
-                          Pertanyaan Agen (Ronde{" "}
-                          {selectedRun.sesiPertanyaanAktif.ronde}/
-                          {selectedRun.sesiPertanyaanAktif.maksRonde})
-                        </span>
-                        <span className="rounded-full bg-spring-mint px-2 py-0.5 text-[10px] font-bold text-mint-ink">
-                          {selectedRun.sesiPertanyaanAktif.pertanyaan.length}{" "}
-                          pertanyaan
-                        </span>
-                      </div>
-
-                      <div className="flex flex-col gap-2.5">
-                        {selectedRun.sesiPertanyaanAktif.pertanyaan.map(
-                          (pertanyaan, idx) => (
-                            <QuestionCard
-                              key={pertanyaan.id}
-                              pertanyaan={pertanyaan}
-                              index={idx}
-                              answer={agentAnswers[pertanyaan.id]}
-                              isOwner={isOwner}
-                              isDemoMode={!isAuthenticated}
-                              onAnswerChange={(next) =>
-                                setAgentAnswers((prev) => ({
-                                  ...prev,
-                                  [pertanyaan.id]: next,
-                                }))
-                              }
-                            />
-                          )
-                        )}
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={submittingAnswers}
-                        className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark hover:bg-mint-ink-hover disabled:opacity-50"
-                      >
-                        {submittingAnswers ? (
-                          <CircleNotch
-                            size={15}
-                            weight="bold"
-                            aria-hidden="true"
-                            className="animate-spin"
-                          />
-                        ) : (
-                          <PaperPlaneTilt
-                            size={15}
-                            weight="bold"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span>
-                          {submittingAnswers
-                            ? "Mengirim Jawaban..."
-                            : "Kirim Jawaban ke Agen"}
-                        </span>
-                      </button>
-                    </form>
-                  )}
 
                 {/* Output HPP Perencanaan */}
                 {selectedRun.hppPerencanaan && (

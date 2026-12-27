@@ -523,7 +523,7 @@ export function WarungProvider({ children }: { children: ReactNode }) {
             : typeof (executed?.result as Record<string, unknown> | undefined)
                   ?.id === "string"
               ? String((executed.result as Record<string, unknown>).id)
-              : decided.entitasId;
+              : (decided.targetId ?? decided.entitasId);
 
         if (teksSiapSalin) {
           setPublishedKonten({

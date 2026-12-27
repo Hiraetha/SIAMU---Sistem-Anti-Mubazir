@@ -45,7 +45,7 @@ export const DASHBOARD_TOUR_STEPS: readonly OnboardingTourStep[] = [
     target: "agen-ai",
     title: "Asisten Agen AI Dapur",
     description:
-      "Minta Agen AI merancang menu anti-limbah harian, ide resep baru dari stok tersedia, atau riset harga pasar.",
+      "Minta Agen AI merancang menu anti-limbah harian atau ide resep baru dari stok tersedia.",
     preferredSide: "bottom",
   },
   {

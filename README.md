@@ -20,7 +20,6 @@ SIAMU membantu pemilik dan staf warung makan mengubah catatan stok harian serta 
 - **Agen AI Dapur (`AgentRunnerModal`)**:
   - **Rencana Harian & Alur Tanya Pemilik**: Menjalankan perencanaan berbasis stok kritis, mendukung sesi tanya-jawab interaktif (`status: menunggu_jawaban`) dengan 7 tipe input, menampilkan ringkasan HPP/margin, draf resep, foto referensi, serta tombol **Terima & Terapkan Rencana** langsung ke Menu Harian.
   - **Ide Resep AI**: Menghasilkan ide resep baru dari stok prioritas FEFO lengkap dengan estimasi HPP, saran harga jual, langkah memasak, dan opsi simpan ke Master Menu.
-  - **Riset Web**: Riset pasar, pesaing, atau tren resep beserta ringkasan dan tautan sumber.
 - **Scan & Impor Stok Multi-Sumber (`NotaImportModal`)**:
   - **Foto Nota (OCR)**: Kotak *drag-and-drop* / pilih foto (JPG, PNG, WebP maks 10 MB) dengan pratinjau.
   - **Teks Nota**: Ekstraksi catatan belanja pasar langsung ke tabel staging.

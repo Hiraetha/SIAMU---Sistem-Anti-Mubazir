@@ -42,5 +42,8 @@ test-results/
 # Google Stitch reference exports
 screens/
 
-# File Docs 
+# Delete File Docs 
 docs/
+
+#Delete File Tests
+tests/

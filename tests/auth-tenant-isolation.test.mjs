@@ -136,3 +136,21 @@ test("Zero-quantity stock items (0 gram / 0 pcs) are hidden from Stok & Anti-Lim
     "OperationsPage active batches should exclude zero-quantity batches"
   );
 });
+
+test("AuthPage formats register phone input in 4-digit hyphenated groups (e.g. 0897-8928-9329)", () => {
+  const authPageSrc = readFileSync(
+    resolve(process.cwd(), "src/pages/AuthPage.tsx"),
+    "utf8"
+  );
+
+  assert.match(
+    authPageSrc,
+    /function formatPhoneByFourDigits[\s\S]*?replace\(\/\\D\/g, ""\)[\s\S]*?match\(\/\.\{1,4\}\/g\)\?\.join\("-"\)/,
+    "AuthPage should format phone digits into 4-digit hyphen-separated groups"
+  );
+  assert.match(
+    authPageSrc,
+    /id="reg-kontak"[\s\S]*?setRegKontak\(formatPhoneByFourDigits\(e\.target\.value\)\)/,
+    "Register kontak input should auto-format on change"
+  );
+});

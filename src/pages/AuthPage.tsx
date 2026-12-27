@@ -43,6 +43,11 @@ const VALUE_PILLARS = [
   },
 ] as const;
 
+function formatPhoneByFourDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 15);
+  return digits.match(/.{1,4}/g)?.join("-") ?? "";
+}
+
 export function AuthPage({ initialMode = "login" }: AuthPageProps) {
   const navigate = useNavigate();
   const { login, register, isAuthenticated, user } = useAuth();
@@ -574,9 +579,12 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
                       id="reg-kontak"
                       name="kontak"
                       type="tel"
+                      inputMode="numeric"
                       autoComplete="tel"
                       value={regKontak}
-                      onChange={(e) => setRegKontak(e.target.value)}
+                      onChange={(e) =>
+                        setRegKontak(formatPhoneByFourDigits(e.target.value))
+                      }
                       placeholder="Contoh: 0812-3456-7890"
                       className="min-h-[44px] w-full rounded-[12px] border border-mint-outline bg-mint-card px-4 text-[14px] text-mint-ink placeholder:text-mint-muted focus:border-mint-ink focus:outline-none"
                     />

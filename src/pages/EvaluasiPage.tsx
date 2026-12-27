@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowLeft,
   ArrowsClockwise,
+  CaretDown,
   CheckCircle,
   CircleNotch,
   ClipboardText,
@@ -11,7 +11,10 @@ import {
   PaperPlaneTilt,
   Play,
   SlidersHorizontal,
+  SquaresFour,
+  StopCircle,
   WarningCircle,
+  X,
 } from "@phosphor-icons/react";
 import { useAuth } from "../context/AuthContext";
 import { useWarung } from "../context/WarungContext";
@@ -21,7 +24,7 @@ import { SaranCards } from "../components/evaluasi/SaranCards";
 import { ApiError, getFriendlyErrorMessage } from "../lib/apiClient";
 import { agentApi } from "../lib/siamuApi";
 import { getTodayJakartaIso } from "../lib/siamuAdapters";
-import { formatRupiah, WARUNG_PROFILE } from "../data/warungSeed";
+import { formatRupiah } from "../data/warungSeed";
 import type {
   DrafJawabanItem,
   JawabanItem,
@@ -108,9 +111,26 @@ function formatRemainingDuration(remainingMs: number): string {
   return `${minutes} menit lagi`;
 }
 
+function formatRiwayatStatus(status?: string): string {
+  switch ((status ?? "").toUpperCase()) {
+    case "SELESAI":
+      return "Selesai";
+    case "MENUNGGU_JAWABAN":
+      return "Menunggu Jawaban";
+    case "BERJALAN":
+      return "Diproses";
+    case "DATA_KURANG":
+      return "Data Kurang";
+    case "GAGAL":
+      return "Gagal";
+    default:
+      return status || "Selesai";
+  }
+}
+
 export function EvaluasiPage() {
   const { user, isAuthenticated, isOwner } = useAuth();
-  const { dataSource } = useWarung();
+  const { dataSource, warungProfile } = useWarung();
   const {
     evaluasi,
     sesiAktif,
@@ -143,6 +163,9 @@ export function EvaluasiPage() {
   );
   const [sourceAgentRunId, setSourceAgentRunId] = useState("");
   const [catatanPemilik, setCatatanPemilik] = useState("");
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
+  const [showStartFormDuringSession, setShowStartFormDuringSession] =
+    useState(false);
   const [showResolvedSaran, setShowResolvedSaran] = useState(false);
 
   const [answers, setAnswers] = useState<Record<string, DrafJawabanItem>>({});
@@ -275,9 +298,10 @@ export function EvaluasiPage() {
       });
       setActionNotice(
         res.simulasi
-          ? "Mode Simulasi aktif menggunakan data sintetis. Jawab ronde 1 untuk melihat alur belajar agen."
-          : "Evaluasi harian dimulai. Menunggu pertanyaan dari agen melalui stream SSE."
+          ? "Mode Simulasi aktif menggunakan data contoh. Jawab ronde 1 untuk melihat alur evaluasi agen."
+          : "Evaluasi harian dimulai. Menyiapkan pertanyaan dari agen..."
       );
+      setShowStartFormDuringSession(false);
     } catch (err) {
       setActionError(getFriendlyErrorMessage(err));
     }
@@ -456,18 +480,35 @@ export function EvaluasiPage() {
     }
   };
 
+  const isActiveQuestionnaire = Boolean(
+    sesiAktif &&
+      evaluasi?.status !== "SELESAI" &&
+      evaluasi?.status !== "DATA_KURANG" &&
+      (evaluasi?.status === "MENUNGGU_JAWABAN" ||
+        sesiAktif.status === "DIAJUKAN" ||
+        sesiAktif.status === "KEDALUWARSA")
+  );
+
   return (
     <div className="min-h-[100dvh] bg-mint-canvas text-mint-ink font-body antialiased selection:bg-spring-mint selection:text-mint-ink">
-      <div className="mx-auto flex max-w-[1160px] flex-col gap-5 px-4 py-4 sm:px-6 sm:py-6">
-        {/* Top Bar */}
+      <div className="mx-auto flex max-w-[1280px] flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5">
+        {/* Top Bar (konsisten dengan Dashboard & Operasional) */}
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <Link
-              to="/dashboard"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3.5 text-[13px] font-semibold text-mint-ink transition-colors hover:bg-mint-subtle"
+              to="/"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-[28px]"
             >
-              <ArrowLeft size={15} weight="bold" aria-hidden="true" />
-              <span>Dashboard</span>
+              <img
+                src="/icons/logo-256.png"
+                alt="Logo SIAMU"
+                width={38}
+                height={38}
+                className="h-9 w-9 shrink-0 object-contain"
+              />
+              <span className="font-display text-[21px] font-bold leading-none text-mint-ink">
+                SIAMU
+              </span>
             </Link>
 
             <span
@@ -481,10 +522,10 @@ export function EvaluasiPage() {
             >
               <span>
                 {isSimulasi
-                  ? "Simulasi · Data Sintetis"
+                  ? "Simulasi · Data Contoh"
                   : isAuthenticated && user
-                    ? `Live  · ${user.nama} (${user.peran === "pemilik" ? "Pemilik" : "Staf"})`
-                    : `Mode Demo · ${WARUNG_PROFILE.nama}`}
+                    ? `Live · ${user.nama} (${user.peran === "pemilik" ? "Pemilik" : "Staf"})`
+                    : `Mode Demo · ${warungProfile.nama}`}
               </span>
             </span>
 
@@ -503,21 +544,32 @@ export function EvaluasiPage() {
                 />
                 <span>
                   {streamStatus === "connected"
-                    ? `SSE Terhubung${lastPingAt ? " · Live" : ""}`
+                    ? `Terhubung${lastPingAt ? " · Otomatis" : ""}`
                     : streamStatus === "reconnecting"
-                      ? "Menyambung ulang SSE..."
+                      ? "Menyambung ulang..."
                       : streamStatus === "connecting"
-                        ? "Membuka stream SSE..."
-                        : "Stream selesai"}
+                        ? "Menghubungkan..."
+                        : "Pembaruan selesai"}
                 </span>
               </span>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <nav
+            aria-label="Navigasi Evaluasi Harian"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <Link
+              to="/dashboard"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3.5 text-[13px] font-semibold text-mint-ink transition-colors hover:bg-mint-subtle"
+            >
+              <SquaresFour size={15} weight="bold" aria-hidden="true" />
+              <span>Dashboard</span>
+            </Link>
+
             <Link
               to="/operasional"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3.5 text-[13px] font-semibold text-mint-ink transition-colors hover:bg-mint-subtle"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3.5 text-[13px] font-semibold text-mint-ink transition-colors hover:bg-mint-subtle"
             >
               <SlidersHorizontal size={15} weight="bold" aria-hidden="true" />
               <span>Operasional</span>
@@ -527,43 +579,66 @@ export function EvaluasiPage() {
               <button
                 type="button"
                 onClick={() => void refreshLive()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-card px-3.5 text-[13px] font-semibold text-mint-ink transition-colors hover:bg-mint-subtle"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[28px] bg-mint-ink px-4 text-[13px] font-semibold text-mint-on-dark transition-colors hover:bg-mint-ink-hover"
               >
                 <ArrowsClockwise size={15} weight="bold" aria-hidden="true" />
                 <span>Sinkronkan</span>
               </button>
             )}
-          </div>
+          </nav>
         </header>
 
-        {/* Hero / Header Card */}
-        <section className="rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-ink bg-mint-card p-5 shadow-[0_4px_20px_rgba(0,0,0,0.035)] sm:p-6">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="flex max-w-[680px] flex-col gap-2">
-              <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-mint-canvas px-3 py-1 text-[12px] font-bold text-mint-ink">
-                <ClipboardText size={14} weight="bold" aria-hidden="true" />
-                <span>Evaluasi Harian Adaptif</span>
-              </span>
-              <h1 className="font-display text-[28px] font-bold leading-tight tracking-[-0.015em] text-mint-ink sm:text-[34px]">
+        {/* Compact Hero & Start Control Card */}
+        <section className="rounded-tl-[8px] rounded-tr-[32px] rounded-br-[32px] rounded-bl-[32px] border border-mint-ink bg-mint-card p-4 shadow-[0_4px_20px_rgba(0,0,0,0.035)] sm:p-5">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex max-w-[680px] flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-mint-canvas px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
+                  <ClipboardText size={13} weight="bold" aria-hidden="true" />
+                  <span>Evaluasi Harian Adaptif</span>
+                </span>
+                <span className="inline-flex items-center rounded-full border border-mint-outline bg-mint-subtle px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
+                  Status: {statusBadgeText}
+                </span>
+              </div>
+              <h1 className="font-display text-[22px] font-bold leading-tight tracking-[-0.015em] text-mint-ink sm:text-[26px]">
                 Tutup hari 2 menit, besok masak makin pas tanpa bahan terbuang
               </h1>
-              <p className="text-[14px] leading-relaxed text-mint-muted sm:text-[15px]">
-                Agen menanyakan kondisi menu habis, porsi sisa, dan respons
-                harga hari ini lewat kartu pilihan cepat. Setiap jawaban menjadi
-                dasar penyesuaian porsi dan usulan harga jual ke Approval
-                Center.
+              <p className="text-[13px] leading-relaxed text-mint-muted">
+                Jawab pertanyaan singkat tentang porsi terjual dan sisa hari ini
+                agar agen menyiapkan saran porsi &amp; usulan harga besok.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex min-h-[38px] items-center rounded-full border border-mint-outline bg-mint-subtle px-3.5 text-[12px] font-bold text-mint-ink">
-                Status: {statusBadgeText}
-              </span>
+              {isActiveQuestionnaire && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowStartFormDuringSession((prev) => !prev)
+                  }
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[28px] border border-mint-outline bg-mint-subtle px-3.5 text-[12px] font-semibold text-mint-ink hover:bg-mint-card"
+                >
+                  <span>
+                    {showStartFormDuringSession
+                      ? "Tutup Form Evaluasi"
+                      : "Ubah Tanggal / Mulai Baru"}
+                  </span>
+                  <CaretDown
+                    size={14}
+                    weight="bold"
+                    aria-hidden="true"
+                    className={`transition-transform ${
+                      showStartFormDuringSession ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+              )}
               {isSimulasi && isAuthenticated && (
                 <button
                   type="button"
                   onClick={exitSimulasi}
-                  className="inline-flex min-h-[44px] items-center rounded-[28px] border border-mint-outline bg-mint-card px-4 text-[13px] font-semibold text-mint-ink hover:bg-mint-subtle"
+                  className="inline-flex min-h-[40px] items-center rounded-[28px] border border-mint-outline bg-mint-card px-4 text-[12px] font-semibold text-mint-ink hover:bg-mint-subtle"
                 >
                   Kembali ke Live API
                 </button>
@@ -571,219 +646,278 @@ export function EvaluasiPage() {
             </div>
           </div>
 
-          {/* Start Evaluation Control Row */}
-          <form
-            onSubmit={(e) => void handleStartEvaluasi(e, false)}
-            className="mt-5 grid grid-cols-1 gap-3 border-t border-mint-outline pt-4 sm:grid-cols-2 lg:grid-cols-12"
-          >
-            <div className="flex flex-col gap-1 lg:col-span-3">
-              <label
-                htmlFor="eval-tanggal"
-                className="text-[12px] font-semibold text-mint-muted"
-              >
-                Tanggal evaluasi
-              </label>
-              <input
-                id="eval-tanggal"
-                type="date"
-                value={tanggal}
-                onChange={(e) => setTanggal(e.target.value)}
-                className="h-[44px] rounded-[14px] border border-mint-outline bg-mint-subtle px-3 text-[14px] font-semibold text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1 lg:col-span-3">
-              <label
-                htmlFor="eval-tipe-hari"
-                className="text-[12px] font-semibold text-mint-muted"
-              >
-                Tipe hari
-              </label>
-              <select
-                id="eval-tipe-hari"
-                value={tipeHari}
-                onChange={(e) =>
-                  setTipeHari(
-                    e.target.value as "KERJA" | "AKHIR_PEKAN" | "LIBUR"
-                  )
-                }
-                className="h-[44px] rounded-[14px] border border-mint-outline bg-mint-subtle px-3 text-[14px] font-semibold text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
-              >
-                <option value="KERJA">Hari Kerja</option>
-                <option value="AKHIR_PEKAN">Akhir Pekan</option>
-                <option value="LIBUR">Hari Libur</option>
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1 lg:col-span-2">
-              <label
-                htmlFor="eval-pemicu"
-                className="text-[12px] font-semibold text-mint-muted"
-              >
-                Pemicu
-              </label>
-              <select
-                id="eval-pemicu"
-                value={pemicu}
-                onChange={(e) =>
-                  setPemicu(
-                    e.target.value as "MANUAL" | "AKHIR_HARI" | "SETELAH_NOTA"
-                  )
-                }
-                className="h-[44px] rounded-[14px] border border-mint-outline bg-mint-subtle px-3 text-[14px] font-semibold text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
-              >
-                <option value="AKHIR_HARI">Tutup Hari</option>
-                <option value="MANUAL">Manual</option>
-                <option value="SETELAH_NOTA">Setelah Nota</option>
-              </select>
-            </div>
-
-            <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-4">
-              <button
-                type="submit"
-                disabled={mulaiMutation.isPending}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[36px] border border-mint-ink bg-spring-mint px-4 text-[14px] font-bold text-mint-ink transition-colors hover:bg-spring-mint-hover disabled:opacity-60"
-              >
-                {mulaiMutation.isPending ? (
-                  <CircleNotch
-                    size={16}
-                    weight="bold"
-                    aria-hidden="true"
-                    className="animate-spin"
+          {/* Start Evaluation Control Row (terlipat otomatis saat sesi pertanyaan sedang aktif) */}
+          {(!isActiveQuestionnaire || showStartFormDuringSession) && (
+            <form
+              onSubmit={(e) => void handleStartEvaluasi(e, false)}
+              className="mt-4 flex flex-col gap-3 border-t border-mint-outline pt-3.5"
+            >
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
+                <div className="flex flex-col gap-1 lg:col-span-3">
+                  <label
+                    htmlFor="eval-tanggal"
+                    className="text-[12px] font-semibold text-mint-muted"
+                  >
+                    Tanggal evaluasi
+                  </label>
+                  <input
+                    id="eval-tanggal"
+                    type="date"
+                    value={tanggal}
+                    onChange={(e) => setTanggal(e.target.value)}
+                    className="h-[42px] rounded-[14px] border border-mint-outline bg-mint-subtle px-3 text-[13px] font-semibold text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
                   />
-                ) : (
-                  <Play size={16} weight="fill" aria-hidden="true" />
-                )}
-                <span>
-                  {isAuthenticated
-                    ? "Mulai Evaluasi Harian"
-                    : "Mulai Simulasi Evaluasi"}
-                </span>
-              </button>
+                </div>
 
-              {isAuthenticated && (
+                <div className="flex flex-col gap-1 lg:col-span-3">
+                  <label
+                    htmlFor="eval-tipe-hari"
+                    className="text-[12px] font-semibold text-mint-muted"
+                  >
+                    Tipe hari
+                  </label>
+                  <select
+                    id="eval-tipe-hari"
+                    value={tipeHari}
+                    onChange={(e) =>
+                      setTipeHari(
+                        e.target.value as "KERJA" | "AKHIR_PEKAN" | "LIBUR"
+                      )
+                    }
+                    className="h-[42px] rounded-[14px] border border-mint-outline bg-mint-subtle px-3 text-[13px] font-semibold text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                  >
+                    <option value="KERJA">Hari Kerja</option>
+                    <option value="AKHIR_PEKAN">Akhir Pekan</option>
+                    <option value="LIBUR">Hari Libur</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1 lg:col-span-2">
+                  <label
+                    htmlFor="eval-pemicu"
+                    className="text-[12px] font-semibold text-mint-muted"
+                  >
+                    Pemicu
+                  </label>
+                  <select
+                    id="eval-pemicu"
+                    value={pemicu}
+                    onChange={(e) =>
+                      setPemicu(
+                        e.target.value as
+                          | "MANUAL"
+                          | "AKHIR_HARI"
+                          | "SETELAH_NOTA"
+                      )
+                    }
+                    className="h-[42px] rounded-[14px] border border-mint-outline bg-mint-subtle px-3 text-[13px] font-semibold text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                  >
+                    <option value="AKHIR_HARI">Tutup Hari</option>
+                    <option value="MANUAL">Manual</option>
+                    <option value="SETELAH_NOTA">Setelah Nota</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-4">
+                  <button
+                    type="submit"
+                    disabled={mulaiMutation.isPending}
+                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-[36px] border border-mint-ink bg-spring-mint px-4 text-[13px] font-bold text-mint-ink transition-colors hover:bg-spring-mint-hover disabled:opacity-60"
+                  >
+                    {mulaiMutation.isPending ? (
+                      <CircleNotch
+                        size={16}
+                        weight="bold"
+                        aria-hidden="true"
+                        className="animate-spin"
+                      />
+                    ) : (
+                      <Play size={15} weight="fill" aria-hidden="true" />
+                    )}
+                    <span>
+                      {isAuthenticated
+                        ? "Mulai Evaluasi Harian"
+                        : "Mulai Simulasi Evaluasi"}
+                    </span>
+                  </button>
+
+                  {isAuthenticated && (
+                    <button
+                      type="button"
+                      disabled={mulaiMutation.isPending}
+                      onClick={() => void handleStartEvaluasi(undefined, true)}
+                      className="inline-flex min-h-[42px] items-center justify-center rounded-[28px] border border-mint-outline bg-mint-subtle px-3.5 text-[12px] font-semibold text-mint-ink transition-colors hover:bg-mint-card disabled:opacity-60"
+                    >
+                      Coba Simulasi
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Opsi Tambahan (Opsional) - terlipat agar tidak membebani layar awal */}
+              <div className="flex flex-col gap-2.5">
                 <button
                   type="button"
-                  disabled={mulaiMutation.isPending}
-                  onClick={() => void handleStartEvaluasi(undefined, true)}
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-[28px] border border-mint-outline bg-mint-subtle px-3.5 text-[13px] font-semibold text-mint-ink transition-colors hover:bg-mint-card disabled:opacity-60"
+                  onClick={() => setShowAdvancedOptions((prev) => !prev)}
+                  className="inline-flex w-fit items-center gap-1.5 text-[12px] font-semibold text-mint-muted hover:text-mint-ink"
                 >
-                  Coba Simulasi
+                  <CaretDown
+                    size={13}
+                    weight="bold"
+                    aria-hidden="true"
+                    className={`transition-transform ${
+                      showAdvancedOptions ? "rotate-180" : ""
+                    }`}
+                  />
+                  <span>
+                    Opsi tambahan: pilih rencana Agen AI atau tambah catatan
+                    {kandidatAgent.length > 0
+                      ? ` (${kandidatAgent.length} rencana tersedia)`
+                      : ""}
+                  </span>
                 </button>
-              )}
-            </div>
 
-            {/* Kandidat Rencana Agen AI & Catatan Pemilik (Opsional) */}
-            <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-6">
-              <label
-                htmlFor="eval-kandidat-agent"
-                className="text-[12px] font-semibold text-mint-muted"
-              >
-                Rencana Menu dari Agen AI (Opsional)
-              </label>
-              <select
-                id="eval-kandidat-agent"
-                value={sourceAgentRunId}
-                onChange={(e) => setSourceAgentRunId(e.target.value)}
-                className="h-[44px] rounded-[14px] border border-mint-outline bg-mint-subtle px-3 text-[13px] font-medium text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
-              >
-                <option value="">
-                  {kandidatAgent.length > 0
-                    ? `Pilih rencana Agen AI (${kandidatAgent.length} siap dievaluasi)`
-                    : "Semua menu harian aktif (belum ada kandidat Agen AI)"}
-                </option>
-                {kandidatAgent.map((k, idx) => {
-                  const runId = k.agentRunId ?? k.id ?? `kandidat-${idx}`;
-                  const label = [
-                    k.namaMenu || k.ringkasan?.slice(0, 48) || `Rencana #${idx + 1}`,
-                    k.tanggal ? `(${k.tanggal.slice(0, 10)})` : "",
-                    k.targetPorsi ? `· ${k.targetPorsi} porsi` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ");
-                  return (
-                    <option key={runId} value={runId}>
-                      {label}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
+                {showAdvancedOptions && (
+                  <div className="grid grid-cols-1 gap-3 rounded-[16px] border border-mint-outline bg-mint-subtle/70 p-3 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="eval-kandidat-agent"
+                        className="text-[12px] font-semibold text-mint-muted"
+                      >
+                        Rencana Menu dari Agen AI (Opsional)
+                      </label>
+                      <select
+                        id="eval-kandidat-agent"
+                        value={sourceAgentRunId}
+                        onChange={(e) => setSourceAgentRunId(e.target.value)}
+                        className="h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] font-medium text-mint-ink focus:border-mint-ink focus:outline-none"
+                      >
+                        <option value="">
+                          {kandidatAgent.length > 0
+                            ? `Pilih rencana Agen AI (${kandidatAgent.length} siap dievaluasi)`
+                            : "Semua menu harian aktif (belum ada kandidat Agen AI)"}
+                        </option>
+                        {kandidatAgent.map((k, idx) => {
+                          const runId =
+                            k.agentRunId ?? k.id ?? `kandidat-${idx}`;
+                          const label = [
+                            k.namaMenu ||
+                              k.ringkasan?.slice(0, 48) ||
+                              `Rencana #${idx + 1}`,
+                            k.tanggal ? `(${k.tanggal.slice(0, 10)})` : "",
+                            k.targetPorsi ? `· ${k.targetPorsi} porsi` : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ");
+                          return (
+                            <option key={runId} value={runId}>
+                              {label}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
 
-            <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-6">
-              <label
-                htmlFor="eval-catatan-pemilik"
-                className="text-[12px] font-semibold text-mint-muted"
-              >
-                Catatan / Keluhan Pemilik (Opsional)
-              </label>
-              <input
-                id="eval-catatan-pemilik"
-                type="text"
-                value={catatanPemilik}
-                onChange={(e) => setCatatanPemilik(e.target.value)}
-                placeholder='Contoh: "laku cuma 18 porsi" atau "jam 11 sudah habis, harga kemurahan"'
-                className="h-[44px] rounded-[14px] border border-mint-outline bg-mint-subtle px-3 text-[13px] text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
-              />
-            </div>
-          </form>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="eval-catatan-pemilik"
+                        className="text-[12px] font-semibold text-mint-muted"
+                      >
+                        Catatan / Keluhan Pemilik (Opsional)
+                      </label>
+                      <input
+                        id="eval-catatan-pemilik"
+                        type="text"
+                        value={catatanPemilik}
+                        onChange={(e) => setCatatanPemilik(e.target.value)}
+                        placeholder='Contoh: "laku cuma 18 porsi" atau "jam 11 sudah habis, harga kemurahan"'
+                        className="h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] text-mint-ink focus:border-mint-ink focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </form>
+          )}
         </section>
 
-        {/* Feedback Alerts */}
+        {/* Feedback Alerts (dengan tombol tutup × agar konsisten) */}
         {(actionNotice || actionError || initialError) && (
           <div className="flex flex-col gap-2">
             {actionNotice && (
               <div
                 role="status"
                 aria-live="polite"
-                className="dash-fade flex items-center gap-2.5 rounded-[18px] border border-mint-ink bg-spring-mint/80 px-4 py-3 text-[13px] font-semibold text-mint-ink"
+                className="dash-fade flex items-center justify-between gap-2.5 rounded-[16px] border border-mint-ink bg-spring-mint/80 px-4 py-2.5 text-[13px] font-semibold text-mint-ink"
               >
-                <CheckCircle
-                  size={18}
-                  weight="bold"
-                  aria-hidden="true"
-                  className="shrink-0"
-                />
-                <span>{actionNotice}</span>
+                <div className="flex items-center gap-2">
+                  <CheckCircle
+                    size={17}
+                    weight="bold"
+                    aria-hidden="true"
+                    className="shrink-0"
+                  />
+                  <span>{actionNotice}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActionNotice("")}
+                  aria-label="Tutup pemberitahuan"
+                  className="shrink-0 rounded-full p-1 text-mint-ink hover:bg-mint-card/60"
+                >
+                  <X size={14} weight="bold" aria-hidden="true" />
+                </button>
               </div>
             )}
 
             {(actionError || initialError) && (
               <div
                 role="alert"
-                className="dash-fade flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-danger bg-danger-soft px-4 py-3 text-[13px] font-semibold text-danger"
+                className="dash-fade flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-danger bg-danger-soft px-4 py-2.5 text-[13px] font-semibold text-danger"
               >
                 <div className="flex items-center gap-2">
                   <WarningCircle
-                    size={18}
+                    size={17}
                     weight="bold"
                     aria-hidden="true"
                     className="shrink-0"
                   />
                   <span>{actionError || initialError}</span>
                 </div>
-                {!isSimulasi && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {evaluasi?.runId &&
-                      (evaluasi.status === "MENUNGGU_JAWABAN" ||
-                        evaluasi.status === "BERJALAN") && (
-                        <button
-                          type="button"
-                          onClick={() => void handleCancelActiveRun()}
-                          className="inline-flex min-h-[40px] items-center rounded-full border border-danger bg-mint-card px-3.5 text-[12px] font-semibold text-danger hover:bg-danger-soft"
-                        >
-                          Batalkan Sesi Aktif
-                        </button>
-                      )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {!isSimulasi && (
+                    <>
+                      {evaluasi?.runId &&
+                        (evaluasi.status === "MENUNGGU_JAWABAN" ||
+                          evaluasi.status === "BERJALAN") && (
+                          <button
+                            type="button"
+                            onClick={() => void handleCancelActiveRun()}
+                            className="inline-flex min-h-[36px] items-center rounded-full border border-danger bg-mint-card px-3 text-[12px] font-semibold text-danger hover:bg-danger-soft"
+                          >
+                            Batalkan Sesi Aktif
+                          </button>
+                        )}
+                      <button
+                        type="button"
+                        onClick={() => void handleStartEvaluasi(undefined, true)}
+                        className="inline-flex min-h-[36px] items-center rounded-full bg-mint-ink px-3 text-[12px] font-semibold text-mint-on-dark"
+                      >
+                        Buka Mode Simulasi
+                      </button>
+                    </>
+                  )}
+                  {actionError && (
                     <button
                       type="button"
-                      onClick={() => void handleStartEvaluasi(undefined, true)}
-                      className="inline-flex min-h-[40px] items-center rounded-full bg-mint-ink px-3.5 text-[12px] font-semibold text-mint-on-dark"
+                      onClick={() => setActionError("")}
+                      aria-label="Tutup pesan galat"
+                      className="shrink-0 rounded-full p-1 text-danger hover:bg-mint-card/60"
                     >
-                      Buka Mode Simulasi
+                      <X size={14} weight="bold" aria-hidden="true" />
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -860,22 +994,34 @@ export function EvaluasiPage() {
                     </h2>
                   </div>
 
-                  {remainingMs !== null && (
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-bold ${
-                        isSesiExpired
-                          ? "border-danger bg-danger-soft text-danger"
-                          : "border-mint-outline bg-mint-subtle text-mint-ink"
-                      }`}
-                    >
-                      <Clock size={14} weight="bold" aria-hidden="true" />
-                      <span>
-                        {isSesiExpired
-                          ? "Sesi kedaluwarsa"
-                          : formatRemainingDuration(remainingMs)}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {remainingMs !== null && (
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-bold ${
+                          isSesiExpired
+                            ? "border-danger bg-danger-soft text-danger"
+                            : "border-mint-outline bg-mint-subtle text-mint-ink"
+                        }`}
+                      >
+                        <Clock size={14} weight="bold" aria-hidden="true" />
+                        <span>
+                          {isSesiExpired
+                            ? "Sesi kedaluwarsa"
+                            : formatRemainingDuration(remainingMs)}
+                        </span>
                       </span>
-                    </span>
-                  )}
+                    )}
+                    {!isSimulasi && evaluasi?.runId && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCancelActiveRun()}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-muted transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <StopCircle size={14} weight="bold" aria-hidden="true" />
+                        <span>Batalkan Sesi</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {isSesiExpired && (
@@ -884,9 +1030,8 @@ export function EvaluasiPage() {
                     className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-danger bg-danger-soft p-4 text-[13px] font-semibold text-danger"
                   >
                     <span>
-                      Sesi pertanyaan sudah melewati batas 24 jam
-                      (SESI_KEDALUWARSA). Mulai evaluasi baru agar angka hari
-                      ini tetap akurat.
+                      Sesi pertanyaan sudah melewati batas 24 jam. Mulai
+                      evaluasi baru agar angka hari ini tetap akurat.
                     </span>
                     <button
                       type="button"
@@ -898,7 +1043,7 @@ export function EvaluasiPage() {
                   </div>
                 )}
 
-                {/* Dynamic Component Registry Cards */}
+                {/* Daftar Kartu Pertanyaan */}
                 <div className="flex flex-col gap-3.5">
                   {sesiAktif.pertanyaan.map((p, idx) => (
                     <QuestionCard
@@ -991,7 +1136,7 @@ export function EvaluasiPage() {
                   </div>
                   <div className="rounded-[18px] border border-mint-outline bg-mint-subtle p-3.5">
                     <span className="text-[12px] font-bold text-mint-ink">
-                      3. Harga Tetap Aman (R2)
+                      3. Harga Tetap Aman
                     </span>
                     <p className="mt-1 text-[12px] text-mint-muted">
                       Usulan ubah harga tidak langsung berubah, melainkan masuk
@@ -1102,11 +1247,19 @@ export function EvaluasiPage() {
                         <thead>
                           <tr className="border-b border-mint-outline text-mint-muted">
                             <th className="py-2 pr-3 font-semibold">Menu</th>
-                            <th className="px-2 py-2 font-semibold">Siap</th>
-                            <th className="px-2 py-2 font-semibold">Terjual</th>
-                            <th className="px-2 py-2 font-semibold">Sisa</th>
-                            <th className="px-2 py-2 font-semibold">Laku</th>
-                            <th className="py-2 pl-2 font-semibold">Catatan</th>
+                            <th className="px-2 py-2 text-right font-semibold">
+                              Siap
+                            </th>
+                            <th className="px-2 py-2 text-right font-semibold">
+                              Terjual
+                            </th>
+                            <th className="px-2 py-2 text-right font-semibold">
+                              Sisa
+                            </th>
+                            <th className="px-2 py-2 text-right font-semibold">
+                              Laku
+                            </th>
+                            <th className="py-2 pl-3 font-semibold">Catatan</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1118,19 +1271,19 @@ export function EvaluasiPage() {
                               <td className="py-2.5 pr-3 font-bold text-mint-ink">
                                 {row.namaMenu}
                               </td>
-                              <td className="px-2 py-2.5">
+                              <td className="px-2 py-2.5 text-right tabular-nums">
                                 {row.porsiDisiapkan}
                               </td>
-                              <td className="px-2 py-2.5">
+                              <td className="px-2 py-2.5 text-right tabular-nums">
                                 {row.porsiTerjual}
                               </td>
-                              <td className="px-2 py-2.5 font-semibold">
+                              <td className="px-2 py-2.5 text-right font-semibold tabular-nums">
                                 {row.porsiSisa}
                               </td>
-                              <td className="px-2 py-2.5 font-bold">
+                              <td className="px-2 py-2.5 text-right font-bold tabular-nums">
                                 {row.sellThroughPersen}%
                               </td>
-                              <td className="py-2.5 pl-2 text-mint-muted">
+                              <td className="py-2.5 pl-3 text-mint-muted">
                                 {row.kehabisan
                                   ? `Habis${row.jamHabis ? ` (${row.jamHabis})` : ""}`
                                   : `Sisa ${row.porsiSisa} porsi`}
@@ -1180,9 +1333,16 @@ export function EvaluasiPage() {
                             <span className="text-[13px] font-bold text-mint-ink">
                               {item.tanggal?.slice(0, 10) || item.id.slice(0, 8)}
                             </span>
-                            <span className="rounded-full bg-mint-card px-2 py-0.5 text-[10px] font-bold text-mint-ink">
-                              {item.status}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {isSelected && (
+                                <span className="rounded-full bg-spring-mint px-2 py-0.5 text-[10px] font-bold text-mint-ink">
+                                  Aktif
+                                </span>
+                              )}
+                              <span className="rounded-full bg-mint-card px-2 py-0.5 text-[10px] font-bold text-mint-ink">
+                                {formatRiwayatStatus(item.status)}
+                              </span>
+                            </div>
                           </div>
                           {summaryText && (
                             <p className="line-clamp-2 text-[11px] text-mint-muted">
@@ -1196,66 +1356,61 @@ export function EvaluasiPage() {
                 </ul>
               </section>
             )}
-            <section className="rounded-[28px] border border-mint-outline bg-mint-card p-5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-[18px] font-bold text-mint-ink">
-                  Aktivitas Agen (SSE)
-                </h2>
+
+            <details className="rounded-[24px] border border-mint-outline bg-mint-card p-4">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[14px] font-bold text-mint-ink">
+                <span>Lihat Detail Proses Agen</span>
                 <span className="rounded-full bg-mint-subtle px-2.5 py-0.5 text-[11px] font-semibold text-mint-muted">
-                  {logs.length} kejadian
+                  {logs.length} langkah
                 </span>
-              </div>
+              </summary>
 
               {logs.length === 0 ? (
-                <p className="mt-3 text-[13px] text-mint-muted">
+                <p className="mt-3 text-[12px] text-mint-muted">
                   {streamError ||
-                    "Jejak langkah agen (cek stok, validasi jawaban, pembuatan saran) akan muncul di sini secara langsung saat evaluasi berjalan."}
+                    "Langkah kerja agen (memeriksa stok, memvalidasi jawaban, dan menyusun saran) akan tercatat di sini saat evaluasi berjalan."}
                 </p>
               ) : (
                 <ol className="mt-3 flex flex-col gap-2">
                   {logs.map((entry) => (
                     <li
                       key={entry.id}
-                      className="rounded-[14px] border border-mint-outline bg-mint-subtle px-3 py-2.5 text-[12px]"
+                      className="rounded-[12px] border border-mint-outline bg-mint-subtle px-3 py-2 text-[12px]"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] font-bold text-mint-ink">
-                          {entry.event}
+                        <span className="font-semibold text-mint-ink">
+                          {entry.ringkasan}
                         </span>
-                        <span className="text-[11px] text-mint-muted">
+                        <span className="shrink-0 text-[11px] tabular-nums text-mint-muted">
                           {entry.waktu}
                         </span>
                       </div>
-                      <p className="mt-1 leading-snug text-mint-ink">
-                        {entry.ringkasan}
-                      </p>
                     </li>
                   ))}
                 </ol>
               )}
-            </section>
+            </details>
 
-            <section className="rounded-[28px] border border-mint-outline bg-mint-card p-5">
-              <h2 className="font-display text-[17px] font-bold text-mint-ink">
-                Ketentuan Sesi &amp; Keamanan
+            <section className="rounded-[24px] border border-mint-outline bg-mint-card p-4">
+              <h2 className="font-display text-[16px] font-bold text-mint-ink">
+                Panduan Singkat
               </h2>
-              <ul className="mt-2.5 flex flex-col gap-2 text-[13px] leading-relaxed text-mint-muted">
+              <ul className="mt-2 flex flex-col gap-1.5 text-[12px] leading-relaxed text-mint-muted">
                 <li>
                   Sesi pertanyaan berlaku{" "}
-                  <strong className="text-mint-ink">24 jam</strong> dan draf
-                  tersimpan otomatis bila tab ditutup.
+                  <strong className="text-mint-ink">24 jam</strong> dan jawaban
+                  sementara tersimpan otomatis bila halaman ditutup.
                 </li>
                 <li>
-                  Setiap komponen pertanyaan dirender dari{" "}
-                  <strong className="text-mint-ink">Component Registry</strong>{" "}
-                  tervalidasi tanpa menyuntikkan HTML dari AI.
+                  Semua pertanyaan menggunakan pilihan cepat yang aman dan bisa
+                  dilewati bila belum sempat mencatat.
                 </li>
                 <li>
-                  Usulan ubah harga selalu melewati{" "}
+                  Usulan perubahan harga selalu menunggu izin di{" "}
                   <strong className="text-mint-ink">
                     Approval Center Pemilik
                   </strong>{" "}
-                  di Dashboard sebelum berlaku.
+                  sebelum diterapkan.
                 </li>
               </ul>
             </section>

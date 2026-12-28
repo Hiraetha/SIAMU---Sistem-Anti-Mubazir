@@ -57,7 +57,7 @@ import {
   formatRupiah,
 } from "../data/warungSeed";
 import { MenuAiDetailPanel } from "../components/MenuAiDetailPanel";
-import { UnitSelect } from "../components/UnitSelect";
+import { BASE_UNITS, UnitSelect } from "../components/UnitSelect";
 
 type OpsTab = "stok" | "menu-harian" | "restock" | "master" | "sistem";
 
@@ -2726,18 +2726,13 @@ export function OperationsPage() {
                       >
                         Satuan Dasar
                       </label>
-                      <select
+                      <UnitSelect
                         id="master-bahan-satuan"
                         value={newBahanUnit}
-                        onChange={(e) =>
-                          setNewBahanUnit(e.target.value as BaseUnit)
-                        }
-                        className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      >
-                        <option value="gram">gram</option>
-                        <option value="ml">ml</option>
-                        <option value="pcs">pcs</option>
-                      </select>
+                        options={BASE_UNITS}
+                        onChange={(v) => setNewBahanUnit(v as BaseUnit)}
+                        className="min-h-[40px] rounded-[12px] px-3 text-[13px]"
+                      />
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -3156,18 +3151,12 @@ export function OperationsPage() {
                       >
                         Satuan
                       </label>
-                      <select
+                      <UnitSelect
                         id="resep-unit-select"
                         value={resepUnit}
-                        onChange={(e) =>
-                          setResepUnit(e.target.value as BaseUnit)
-                        }
-                        className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      >
-                        <option value="gram">gram</option>
-                        <option value="ml">ml</option>
-                        <option value="pcs">pcs</option>
-                      </select>
+                        options={BASE_UNITS}
+                        onChange={(v) => setResepUnit(v as BaseUnit)}
+                      />
                     </div>
                   </div>
 

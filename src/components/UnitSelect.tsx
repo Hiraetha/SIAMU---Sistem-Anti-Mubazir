@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+  import { useEffect, useRef, useState } from "react";
 import { CaretDown, Check } from "@phosphor-icons/react";
+
+export const BASE_UNITS = ["gram", "ml", "pcs"] as const;
 
 export const MARKET_UNITS = [
   "kg",

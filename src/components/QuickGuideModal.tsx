@@ -238,7 +238,7 @@ export function QuickGuideModal({
         <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-mint-outline bg-mint-subtle/70 px-6 py-4">
           <p className="text-[12px] font-medium text-mint-muted">
             {isLiveMode
-              ? "Mode Live API aktif: seluruh perubahan tersimpan langsung ke server backend."
+              ? "Mode Live aktif: seluruh perubahan tersimpan langsung ke akun warung Anda."
               : "Mode Demo aktif: semua tombol aman dicoba dengan data simulasi Warung Makan Ibu Sari."}
           </p>
           <div className="flex flex-wrap items-center gap-2">

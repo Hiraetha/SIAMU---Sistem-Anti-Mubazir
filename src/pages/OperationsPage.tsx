@@ -644,7 +644,7 @@ export function OperationsPage() {
         teks: kontenTeks.trim(),
       });
       setLastKonten(created);
-    }, "Draf konten menu dibuat dan divalidasi backend.");
+    }, "Draf konten menu berhasil dibuat dan divalidasi.");
   };
 
   const handleAjukanKontenApproval = () => {
@@ -952,7 +952,7 @@ export function OperationsPage() {
     }
     if (isDemoMode) {
       setSuccessMsg(
-        `Menu "${newMenuNama.trim()}" (${formatRupiah(Number(newMenuHarga) || 10000)}) siap disimpan. Masuk sebagai Pemilik untuk menyimpan permanen ke API live.`
+        `Menu "${newMenuNama.trim()}" (${formatRupiah(Number(newMenuHarga) || 10000)}) siap disimpan. Masuk sebagai Pemilik untuk menyimpan permanen ke akun warung.`
       );
       setNewMenuNama("");
       return;
@@ -1281,7 +1281,7 @@ export function OperationsPage() {
     }
     if (isDemoMode) {
       setSuccessMsg(
-        `Supplier "${newSupNama.trim()}" siap disimpan. Masuk sebagai Pemilik untuk menyimpan permanen ke API live.`
+        `Supplier "${newSupNama.trim()}" siap disimpan. Masuk sebagai Pemilik untuk menyimpan permanen ke akun warung.`
       );
       setNewSupNama("");
       setNewSupWa("");
@@ -1442,7 +1442,7 @@ export function OperationsPage() {
             <span className="font-medium text-mint-ink">
               Mode Demo Interaktif aktif: semua tombol bisa dicoba langsung
               memakai data warung demo. Masuk akun Pemilik untuk menyimpan ke
-              database API live.
+              akun warung Anda.
             </span>
             <Link
               to="/login"
@@ -3263,17 +3263,38 @@ export function OperationsPage() {
                           liveMenus.find((m) => m.id === s.menuId)?.nama ||
                           recipes.find((r) => r.id === s.menuId)?.nama ||
                           `Menu #${s.menuId.slice(0, 6)}`;
+                        const rawDate =
+                          s.createdAt ??
+                          (rec.dibuatPada as string | undefined) ??
+                          (rec.dihitungPada as string | undefined);
+                        const parsedDate = rawDate ? new Date(rawDate) : null;
+                        const dateTag =
+                          parsedDate && !Number.isNaN(parsedDate.getTime())
+                            ? parsedDate.toLocaleDateString("id-ID", {
+                                day: "2-digit",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })
+                            : "";
                         return (
                           <li
                             key={s.id}
                             className="flex items-center justify-between gap-2 rounded-[10px] bg-mint-subtle px-2.5 py-1"
                           >
                             <AppTooltip
-                              content={`${resolvedNama} · Modal bahan per porsi`}
+                              content={`${resolvedNama}${dateTag ? ` (${dateTag})` : ""} · Modal bahan per porsi`}
                               className="min-w-0 flex-1"
                             >
-                              <span className="block truncate font-medium text-mint-ink">
-                                {resolvedNama}
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate font-medium text-mint-ink">
+                                  {resolvedNama}
+                                </span>
+                                {dateTag && (
+                                  <span className="shrink-0 text-[10px] text-mint-muted">
+                                    {dateTag}
+                                  </span>
+                                )}
                               </span>
                             </AppTooltip>
                             <span className="shrink-0 font-bold tabular-nums text-mint-ink">
@@ -3846,50 +3867,55 @@ export function OperationsPage() {
                     </button>
                   </form>
 
-                  <div className="flex gap-1.5 pt-1">
-                    <input
-                      aria-label="ID pengguna untuk ubah status"
-                      type="text"
-                      value={toggleUserId}
-                      onChange={(e) => setToggleUserId(e.target.value)}
-                      placeholder="User ID (UUID)"
-                      className="min-h-[36px] flex-1 rounded-[10px] border border-mint-outline px-2.5 font-mono text-[11px]"
-                    />
-                    <AppSelect
-                      ariaLabel="Status aktif pengguna"
-                      value={toggleUserAktif ? "true" : "false"}
-                      onChange={(v) => setToggleUserAktif(v === "true")}
-                      options={[
-                        { value: "true", label: "Aktifkan" },
-                        { value: "false", label: "Nonaktifkan" },
-                      ]}
-                      wrapperClassName="w-[126px] shrink-0"
-                      className="min-h-[36px] rounded-[10px] px-2.5 text-[12px]"
-                    />
-                    <button
-                      type="button"
-                      disabled={
-                        busy || !canUseOwnerControls || !toggleUserId.trim()
-                      }
-                      onClick={() => {
-                        if (isDemoMode) {
-                          setErrorMsg(
-                            "Ubah status pengguna memerlukan login akun Pemilik."
-                          );
-                          return;
+                  <details className="rounded-[12px] border border-mint-outline bg-mint-subtle px-3 py-2">
+                    <summary className="cursor-pointer select-none text-[12px] font-semibold text-mint-muted hover:text-mint-ink">
+                      Pengaturan Lanjutan: Ubah Status Akun (via ID)
+                    </summary>
+                    <div className="mt-2 flex gap-1.5">
+                      <input
+                        aria-label="ID pengguna untuk ubah status"
+                        type="text"
+                        value={toggleUserId}
+                        onChange={(e) => setToggleUserId(e.target.value)}
+                        placeholder="User ID (UUID)"
+                        className="min-h-[36px] flex-1 rounded-[10px] border border-mint-outline bg-mint-card px-2.5 font-mono text-[11px]"
+                      />
+                      <AppSelect
+                        ariaLabel="Status aktif pengguna"
+                        value={toggleUserAktif ? "true" : "false"}
+                        onChange={(v) => setToggleUserAktif(v === "true")}
+                        options={[
+                          { value: "true", label: "Aktifkan" },
+                          { value: "false", label: "Nonaktifkan" },
+                        ]}
+                        wrapperClassName="w-[126px] shrink-0"
+                        className="min-h-[36px] rounded-[10px] px-2.5 text-[12px]"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          busy || !canUseOwnerControls || !toggleUserId.trim()
                         }
-                        void runAction(async () => {
-                          await authApi.updateUserStatus(
-                            toggleUserId.trim(),
-                            toggleUserAktif
-                          );
-                        }, "Status pengguna berhasil diperbarui.");
-                      }}
-                      className="rounded-full bg-mint-ink px-3 text-[12px] font-semibold text-mint-on-dark disabled:opacity-45"
-                    >
-                      Ubah
-                    </button>
-                  </div>
+                        onClick={() => {
+                          if (isDemoMode) {
+                            setErrorMsg(
+                              "Ubah status pengguna memerlukan login akun Pemilik."
+                            );
+                            return;
+                          }
+                          void runAction(async () => {
+                            await authApi.updateUserStatus(
+                              toggleUserId.trim(),
+                              toggleUserAktif
+                            );
+                          }, "Status pengguna berhasil diperbarui.");
+                        }}
+                        className="rounded-full bg-mint-ink px-3 text-[12px] font-semibold text-mint-on-dark disabled:opacity-45"
+                      >
+                        Ubah
+                      </button>
+                    </div>
+                  </details>
                 </div>
               </section>
 

@@ -53,11 +53,33 @@ function formatRunStatusLabel(status?: string): string {
   const s = (status ?? "").toLowerCase();
   if (s === "menunggu_approval") return "Menunggu Approval";
   if (s === "menunggu_jawaban") return "Menunggu Jawaban";
+  if (s === "data_kurang") return "Data Kurang";
   if (s === "running" || s === "berjalan") return "Sedang Berjalan";
   if (s === "dibatalkan" || s === "cancelled") return "Dibatalkan";
   if (s === "gagal" || s === "failed") return "Gagal";
   if (s.includes("selesai")) return "Selesai";
   return status || "Selesai";
+}
+
+function formatRunTitle(run: AgentRunDto): string {
+  const raw = (run.pemicu || run.tujuan || run.tanggal || run.id || "").trim();
+  const evalMatch = /^evaluasi:(\d{4}-\d{2}-\d{2})$/i.exec(raw);
+  if (evalMatch) {
+    const [, isoDate] = evalMatch;
+    const d = new Date(`${isoDate}T00:00:00`);
+    if (!Number.isNaN(d.getTime())) {
+      const label = d.toLocaleDateString("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+      return `Evaluasi Harian · ${label}`;
+    }
+    return `Evaluasi Harian · ${isoDate}`;
+  }
+  if (raw.toUpperCase() === "SUSUN_MENU") return "Rencana Menu Harian";
+  if (raw.toUpperCase() === "EVALUASI_HARIAN") return "Evaluasi Harian";
+  return raw;
 }
 
 function extractRunApprovalCount(run: AgentRunDto): number {
@@ -598,7 +620,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
         {!isAuthenticated ? (
           <div className="flex items-center justify-between gap-3 rounded-[14px] border border-mint-outline bg-mint-canvas px-3.5 py-2 text-[12px] text-mint-ink">
             <span className="min-w-0">
-              <strong>Mode Demo:</strong> hasil di bawah adalah simulasi lokal. Masuk sebagai Pemilik untuk API live.
+              <strong>Mode Demo:</strong> hasil di bawah adalah simulasi lokal. Masuk sebagai Pemilik untuk menjalankan di akun warung.
             </span>
             <Link
               to="/login"
@@ -1184,7 +1206,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                 checked={fallbackOnLlmError}
                 onChange={(e) => setFallbackOnLlmError(e.target.checked)}
               />
-              <span>Otomatis fallback ke mode aturan jika LLM sedang padat</span>
+              <span>Otomatis beralih ke mode aturan jika AI sedang padat</span>
             </label>
 
             <button
@@ -1249,7 +1271,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
                       className="flex w-full items-center justify-between gap-2 rounded-[14px] border border-mint-outline bg-mint-card px-3.5 py-2.5 text-left text-[12px] transition-colors hover:border-mint-ink"
                     >
                       <span className="min-w-0 truncate font-semibold text-mint-ink">
-                        {run.pemicu || run.tujuan || run.tanggal || run.id}
+                        {formatRunTitle(run)}
                       </span>
                       <span className="shrink-0 rounded-full bg-mint-subtle px-2.5 py-0.5 text-[11px] font-bold text-mint-ink">
                         {formatRunStatusLabel(run.status)}

@@ -100,7 +100,7 @@ export function PublicMenuPage() {
     setTerbitNotice("");
     try {
       await markKontenTerbit(publishedKonten.kontenId);
-      setTerbitNotice("Status terbit dikonfirmasi ke backend.");
+      setTerbitNotice("Status terbit berhasil dikonfirmasi.");
     } catch (err) {
       setTerbitNotice(getFriendlyErrorMessage(err));
     } finally {

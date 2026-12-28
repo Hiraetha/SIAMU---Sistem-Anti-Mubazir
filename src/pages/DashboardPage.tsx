@@ -34,6 +34,7 @@ import {
   markOnboardingTourCompleted,
   resetOnboardingTour,
 } from "../components/OnboardingTour";
+import { AppTooltip } from "../components/AppTooltip";
 import { getFriendlyErrorMessage } from "../lib/apiClient";
 import { evaluasiQueryKeys } from "../lib/queryClient";
 import {
@@ -720,31 +721,32 @@ export function DashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleReplayTour}
-              disabled={showLiveSkeleton}
-              aria-label="Ulangi Tur Panduan"
-              title="Ulangi Tur Panduan"
-              className="inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-full border border-mint-outline bg-mint-card text-[12px] font-semibold text-mint-ink transition-colors duration-150 hover:border-mint-ink hover:bg-mint-subtle disabled:opacity-45 sm:w-auto sm:px-3"
-            >
-              <ArrowCounterClockwise
-                size={16}
-                weight="bold"
-                aria-hidden="true"
-              />
-              <span className="hidden sm:inline">Ulang Tur</span>
-            </button>
+            <AppTooltip content="Ulang Tur Panduan" placement="bottom">
+              <button
+                type="button"
+                onClick={handleReplayTour}
+                disabled={showLiveSkeleton}
+                aria-label="Ulang Tur Panduan"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-mint-outline bg-mint-card text-mint-ink transition-colors duration-150 hover:border-mint-ink hover:bg-mint-subtle disabled:opacity-45"
+              >
+                <ArrowCounterClockwise
+                  size={17}
+                  weight="bold"
+                  aria-hidden="true"
+                />
+              </button>
+            </AppTooltip>
 
-            <button
-              type="button"
-              onClick={() => setGuideModalOpen(true)}
-              aria-label="Cara Pakai"
-              title="Cara Pakai"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-mint-outline bg-mint-card text-mint-ink transition-colors duration-150 hover:border-mint-ink hover:bg-mint-subtle"
-            >
-              <Question size={18} weight="bold" aria-hidden="true" />
-            </button>
+            <AppTooltip content="Cara Pakai" placement="bottom">
+              <button
+                type="button"
+                onClick={() => setGuideModalOpen(true)}
+                aria-label="Cara Pakai"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-mint-outline bg-mint-card text-mint-ink transition-colors duration-150 hover:border-mint-ink hover:bg-mint-subtle"
+              >
+                <Question size={18} weight="bold" aria-hidden="true" />
+              </button>
+            </AppTooltip>
 
             <DashboardMenuDropdown
               pendingEvalCount={pendingEvalCount}

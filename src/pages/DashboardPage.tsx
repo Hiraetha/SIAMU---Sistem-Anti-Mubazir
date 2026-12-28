@@ -543,11 +543,17 @@ export function DashboardPage() {
   const handleRecalcLiveHpp = async (method: HppMethod) => {
     if (!activeRecipe || dataSource !== "live") return;
     setHppBusy(true);
+    const methodLabel =
+      method === "FEFO_BATCH"
+        ? "FEFO"
+        : method === "WEIGHTED_AVG"
+          ? "Rata-rata (Avg)"
+          : "Harga Terakhir";
     try {
       await calculateLiveHpp([activeRecipe.id], method);
       showBanner(
         "ok",
-        `HPP ${activeRecipe.nama} dihitung ulang dengan metode ${method}.`
+        `HPP ${activeRecipe.nama} dihitung ulang dengan metode ${methodLabel}.`
       );
     } catch (err) {
       showBanner("error", getFriendlyErrorMessage(err));
@@ -711,43 +717,6 @@ export function DashboardPage() {
                     : `Demo Langsung · ${WARUNG_PROFILE.nama}`}
               </span>
             </span>
-
-            {(bannerMessage || liveError) && (
-              <span
-                role={
-                  bannerState === "error" || liveError ? "alert" : "status"
-                }
-                aria-live="polite"
-                className="dash-fade inline-flex max-w-[360px] items-center gap-1.5 rounded-full border border-mint-ink bg-spring-mint/70 px-3 py-1 text-[12px] font-semibold text-mint-ink"
-              >
-                {bannerState === "error" || liveError ? (
-                  <WarningCircle
-                    size={14}
-                    weight="bold"
-                    aria-hidden="true"
-                    className="shrink-0"
-                  />
-                ) : (
-                  <CheckCircle
-                    size={14}
-                    weight="bold"
-                    aria-hidden="true"
-                    className="shrink-0"
-                  />
-                )}
-                <span className="truncate">{bannerMessage || liveError}</span>
-                {bannerMessage && (
-                  <button
-                    type="button"
-                    aria-label="Tutup notifikasi"
-                    onClick={() => setBannerMessage("")}
-                    className="ml-0.5 rounded-full p-0.5 hover:bg-mint-ink/10"
-                  >
-                    <X size={12} weight="bold" aria-hidden="true" />
-                  </button>
-                )}
-              </span>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1843,6 +1812,46 @@ export function DashboardPage() {
           <span>Kendali Penuh Pemilik di 3 Gerbang Approval</span>
         </footer>
       </div>
+
+      {/* Floating Notification Toast (di luar header agar navbar tidak pernah bergeser/wrapping) */}
+      {(bannerMessage || liveError) && (
+        <div
+          role={bannerState === "error" || liveError ? "alert" : "status"}
+          aria-live="polite"
+          className={`dash-fade fixed bottom-5 right-5 z-40 flex max-w-[min(420px,calc(100vw-2rem))] items-start gap-2.5 rounded-[18px] border px-4 py-3 text-[13px] font-semibold shadow-[0_12px_32px_rgba(0,0,0,0.16)] ${
+            bannerState === "error" || liveError
+              ? "border-danger bg-danger-soft text-danger"
+              : "border-mint-ink bg-spring-mint text-mint-ink"
+          }`}
+        >
+          {bannerState === "error" || liveError ? (
+            <WarningCircle
+              size={18}
+              weight="bold"
+              aria-hidden="true"
+              className="mt-0.5 shrink-0"
+            />
+          ) : (
+            <CheckCircle
+              size={18}
+              weight="bold"
+              aria-hidden="true"
+              className="mt-0.5 shrink-0"
+            />
+          )}
+          <span className="leading-snug">{bannerMessage || liveError}</span>
+          {bannerMessage && (
+            <button
+              type="button"
+              aria-label="Tutup notifikasi"
+              onClick={() => setBannerMessage("")}
+              className="ml-1 shrink-0 rounded-full p-0.5 hover:bg-mint-ink/10"
+            >
+              <X size={14} weight="bold" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Live API Modals */}
       <NotaImportModal

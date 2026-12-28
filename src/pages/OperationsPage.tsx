@@ -60,6 +60,21 @@ import { MenuAiDetailPanel } from "../components/MenuAiDetailPanel";
 
 type OpsTab = "stok" | "menu-harian" | "restock" | "master" | "sistem";
 
+const MARKET_UNITS = [
+  "kg",
+  "gram",
+  "liter",
+  "ml",
+  "pcs",
+  "ikat",
+  "karung",
+  "bungkus",
+  "botol",
+  "jerigen",
+  "rak",
+  "dus",
+] as const;
+
 export function OperationsPage() {
   const { user, isAuthenticated, isOwner, logout } = useAuth();
   const {
@@ -2428,15 +2443,18 @@ export function OperationsPage() {
                       >
                         Satuan
                       </label>
-                      <input
+                      <select
                         id="po-satuan"
-                        type="text"
-                        list="satuan-pasar-options"
                         value={poSatuan}
                         onChange={(e) => setPoSatuan(e.target.value)}
-                        placeholder="kg / ikat"
                         className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      />
+                      >
+                        {MARKET_UNITS.map((u) => (
+                          <option key={u} value={u}>
+                            {u}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="flex flex-col gap-1">
                       <label
@@ -2897,15 +2915,18 @@ export function OperationsPage() {
                       >
                         Satuan Beli
                       </label>
-                      <input
+                      <select
                         id="konv-satuan"
-                        type="text"
-                        list="satuan-pasar-options"
                         value={konvSatuan}
                         onChange={(e) => setKonvSatuan(e.target.value)}
-                        placeholder="kg / ikat"
                         className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      />
+                      >
+                        {MARKET_UNITS.map((u) => (
+                          <option key={u} value={u}>
+                            {u}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="flex flex-col gap-1">
                       <label
@@ -3232,19 +3253,36 @@ export function OperationsPage() {
                       Snapshot HPP Terakhir ({hppSnapshots.length})
                     </span>
                     <ul className="mt-1.5 flex max-h-[120px] flex-col gap-1 overflow-y-auto">
-                      {hppSnapshots.slice(0, 6).map((s) => (
-                        <li
-                          key={s.id}
-                          className="flex justify-between rounded-[10px] bg-mint-subtle px-2.5 py-1"
-                        >
-                          <span className="truncate">
-                            {s.menuNama ?? s.menuId}
-                          </span>
-                          <span className="font-bold tabular-nums">
-                            {formatRupiah(s.hppPerPorsi)}
-                          </span>
-                        </li>
-                      ))}
+                      {hppSnapshots.slice(0, 6).map((s) => {
+                        const rec = s as unknown as Record<string, unknown>;
+                        const rawHpp =
+                          s.hppPerPorsi ??
+                          rec.hppPerPorsiRp ??
+                          rec.hpp_per_porsi ??
+                          rec.hppTotal ??
+                          rec.hpp;
+                        const numHpp = Number(rawHpp);
+                        const resolvedNama =
+                          s.menuNama ||
+                          liveMenus.find((m) => m.id === s.menuId)?.nama ||
+                          recipes.find((r) => r.id === s.menuId)?.nama ||
+                          `Menu #${s.menuId.slice(0, 6)}`;
+                        return (
+                          <li
+                            key={s.id}
+                            className="flex items-center justify-between gap-2 rounded-[10px] bg-mint-subtle px-2.5 py-1"
+                          >
+                            <span className="truncate font-medium text-mint-ink">
+                              {resolvedNama}
+                            </span>
+                            <span className="shrink-0 font-bold tabular-nums text-mint-ink">
+                              {Number.isFinite(numHpp) && numHpp > 0
+                                ? formatRupiah(numHpp)
+                                : "-"}
+                            </span>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                 )}
@@ -3467,15 +3505,18 @@ export function OperationsPage() {
                       >
                         Satuan Kemasan
                       </label>
-                      <input
+                      <select
                         id="sup-harga-kemasan"
-                        type="text"
-                        list="satuan-pasar-options"
                         value={supHargaKemasan}
                         onChange={(e) => setSupHargaKemasan(e.target.value)}
-                        placeholder="kg / karung"
                         className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      />
+                      >
+                        {MARKET_UNITS.map((u) => (
+                          <option key={u} value={u}>
+                            {u}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="flex flex-col gap-1">
                       <label
@@ -3964,21 +4005,6 @@ export function OperationsPage() {
           )}
         </main>
       </div>
-
-      <datalist id="satuan-pasar-options">
-        <option value="kg" />
-        <option value="gram" />
-        <option value="liter" />
-        <option value="ml" />
-        <option value="pcs" />
-        <option value="ikat" />
-        <option value="karung" />
-        <option value="bungkus" />
-        <option value="botol" />
-        <option value="jerigen" />
-        <option value="rak" />
-        <option value="dus" />
-      </datalist>
 
       {editMenuModalOpen &&
         selectedMasterMenu &&

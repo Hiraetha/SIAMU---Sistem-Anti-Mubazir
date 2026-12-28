@@ -13,6 +13,7 @@ import {
   type NormalizedLangkahStep,
 } from "../lib/langkahMasak";
 import { agentApi, type MenuDto } from "../lib/siamuApi";
+import { AppTooltip } from "./AppTooltip";
 
 interface MenuAiDetailPanelProps {
   menu: MenuDto | null;
@@ -206,14 +207,16 @@ export function MenuAiDetailPanel({
                 </h3>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                aria-label="Tutup panduan masak"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
-              >
-                <X size={16} weight="bold" aria-hidden="true" />
-              </button>
+              <AppTooltip content="Tutup jendela (Esc)">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  aria-label="Tutup panduan masak"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
+                >
+                  <X size={16} weight="bold" aria-hidden="true" />
+                </button>
+              </AppTooltip>
             </header>
 
             <div className="flex flex-1 flex-col gap-3 overflow-y-auto pr-1">

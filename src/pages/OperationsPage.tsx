@@ -58,6 +58,7 @@ import {
 } from "../data/warungSeed";
 import { MenuAiDetailPanel } from "../components/MenuAiDetailPanel";
 import { AppSelect } from "../components/AppSelect";
+import { AppTooltip, InfoTooltip } from "../components/AppTooltip";
 import { BASE_UNITS, UnitSelect } from "../components/UnitSelect";
 
 type OpsTab = "stok" | "menu-harian" | "restock" | "master" | "sistem";
@@ -1530,14 +1531,16 @@ export function OperationsPage() {
               />
               <span>{errorMsg}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => setErrorMsg("")}
-              aria-label="Tutup pesan galat"
-              className="shrink-0 rounded-full p-0.5 text-danger hover:bg-mint-card/60"
-            >
-              <X size={15} weight="bold" aria-hidden="true" />
-            </button>
+            <AppTooltip content="Tutup pemberitahuan">
+              <button
+                type="button"
+                onClick={() => setErrorMsg("")}
+                aria-label="Tutup pesan galat"
+                className="shrink-0 rounded-full p-0.5 text-danger hover:bg-mint-card/60"
+              >
+                <X size={15} weight="bold" aria-hidden="true" />
+              </button>
+            </AppTooltip>
           </div>
         )}
         {successMsg && (
@@ -1554,14 +1557,16 @@ export function OperationsPage() {
               />
               <span>{successMsg}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => setSuccessMsg("")}
-              aria-label="Tutup pesan sukses"
-              className="shrink-0 rounded-full p-0.5 text-mint-ink hover:bg-mint-card/60"
-            >
-              <X size={15} weight="bold" aria-hidden="true" />
-            </button>
+            <AppTooltip content="Tutup pemberitahuan">
+              <button
+                type="button"
+                onClick={() => setSuccessMsg("")}
+                aria-label="Tutup pesan sukses"
+                className="shrink-0 rounded-full p-0.5 text-mint-ink hover:bg-mint-card/60"
+              >
+                <X size={15} weight="bold" aria-hidden="true" />
+              </button>
+            </AppTooltip>
           </div>
         )}
 
@@ -1598,8 +1603,12 @@ export function OperationsPage() {
               <section className="flex flex-col gap-4 rounded-tl-[8px] rounded-tr-[40px] rounded-br-[40px] rounded-bl-[40px] border border-mint-outline bg-mint-card p-5 shadow-[var(--shadow-card-float)] lg:col-span-7">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h1 className="font-display text-[20px] font-bold text-mint-ink">
-                      Daftar Batch Aktif (Urutan FEFO)
+                    <h1 className="inline-flex items-center gap-1.5 font-display text-[20px] font-bold text-mint-ink">
+                      <span>Daftar Batch Aktif (Urutan FEFO)</span>
+                      <InfoTooltip
+                        label="Penjelasan urutan FEFO"
+                        content="Bahan yang paling cepat kedaluwarsa diprioritaskan dipakai duluan."
+                      />
                     </h1>
                     <p className="text-[12px] text-mint-muted">
                       {isDemoMode
@@ -1853,8 +1862,14 @@ export function OperationsPage() {
                 </div>
 
                 {saranLimbahRp !== null && (
-                  <div className="rounded-[14px] border border-mint-ink bg-spring-mint/70 px-3.5 py-2 text-[13px] font-semibold text-mint-ink">
-                    Estimasi limbah dihindari: {formatRupiah(saranLimbahRp)}
+                  <div className="flex items-center justify-between gap-2 rounded-[14px] border border-mint-ink bg-spring-mint/70 px-3.5 py-2 text-[13px] font-semibold text-mint-ink">
+                    <span>
+                      Estimasi limbah dihindari: {formatRupiah(saranLimbahRp)}
+                    </span>
+                    <InfoTooltip
+                      label="Penjelasan estimasi limbah dihindari"
+                      content="Perkiraan nilai bahan hampir kedaluwarsa yang terselamatkan hari ini."
+                    />
                   </div>
                 )}
 
@@ -2475,17 +2490,26 @@ export function OperationsPage() {
                         sesuai urutan tahap di bawah.
                       </span>
                     </div>
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums ${
+                    <AppTooltip
+                      content={
                         activePoId
-                          ? "border border-mint-ink bg-spring-mint text-mint-ink"
-                          : "border border-mint-outline bg-mint-card text-mint-muted"
-                      }`}
+                          ? `Kode Pesanan Supplier aktif: ${activePoId}`
+                          : ""
+                      }
                     >
-                      {activePoId
-                        ? `PO #${activePoId.slice(0, 8)}`
-                        : "Belum ada PO aktif"}
-                    </span>
+                      <span
+                        tabIndex={activePoId ? 0 : undefined}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums ${
+                          activePoId
+                            ? "border border-mint-ink bg-spring-mint text-mint-ink"
+                            : "border border-mint-outline bg-mint-card text-mint-muted"
+                        }`}
+                      >
+                        {activePoId
+                          ? `PO #${activePoId.slice(0, 8)}`
+                          : "Belum ada PO aktif"}
+                      </span>
+                    </AppTooltip>
                   </div>
 
                   <details className="rounded-[12px] border border-mint-outline/80 bg-mint-card px-3 py-2 text-[11px]">
@@ -2596,25 +2620,26 @@ export function OperationsPage() {
 
                   {/* Aksi Sekunder Draf & Pembatalan (terpisah agar aman dari salah klik) */}
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mint-outline/80 pt-2.5">
-                    <button
-                      type="button"
-                      disabled={
-                        busy ||
-                        !activePoId ||
-                        !poBahanId ||
-                        !canUseOwnerControls
-                      }
-                      onClick={handleUpdatePoDraft}
-                      title="Perbarui item draf PO menggunakan bahan, jumlah, dan harga dari form di atas"
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-mint-outline bg-mint-card px-3.5 text-[12px] font-semibold text-mint-ink transition-colors hover:border-mint-ink hover:bg-mint-subtle disabled:opacity-45"
-                    >
-                      <PencilSimple
-                        size={13}
-                        weight="bold"
-                        aria-hidden="true"
-                      />
-                      <span>Ubah Item Draf</span>
-                    </button>
+                    <AppTooltip content="Perbarui draf PO memakai bahan, jumlah, dan harga di atas.">
+                      <button
+                        type="button"
+                        disabled={
+                          busy ||
+                          !activePoId ||
+                          !poBahanId ||
+                          !canUseOwnerControls
+                        }
+                        onClick={handleUpdatePoDraft}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-mint-outline bg-mint-card px-3.5 text-[12px] font-semibold text-mint-ink transition-colors hover:border-mint-ink hover:bg-mint-subtle disabled:opacity-45"
+                      >
+                        <PencilSimple
+                          size={13}
+                          weight="bold"
+                          aria-hidden="true"
+                        />
+                        <span>Ubah Item Draf</span>
+                      </button>
+                    </AppTooltip>
                     {!confirmCancelPo ? (
                       <button
                         type="button"
@@ -2899,9 +2924,13 @@ export function OperationsPage() {
                     <div className="flex flex-col gap-1">
                       <label
                         htmlFor="konv-faktor"
-                        className="text-[11px] font-semibold text-mint-ink"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-mint-ink"
                       >
-                        Isi (Satuan Dasar)
+                        <span>Isi (Satuan Dasar)</span>
+                        <InfoTooltip
+                          label="Penjelasan isi satuan dasar"
+                          content="Jumlah satuan dasar per 1 kemasan (misal 1 kg = 1000 gram)."
+                        />
                       </label>
                       <input
                         id="konv-faktor"
@@ -3010,9 +3039,13 @@ export function OperationsPage() {
                     <div className="flex flex-col gap-1">
                       <label
                         htmlFor="master-menu-margin"
-                        className="text-[12px] font-semibold text-mint-ink"
+                        className="inline-flex items-center gap-1 text-[12px] font-semibold text-mint-ink"
                       >
-                        Target Margin (%)
+                        <span>Target Margin (%)</span>
+                        <InfoTooltip
+                          label="Penjelasan target margin"
+                          content="Persentase keuntungan target untuk menghitung saran harga jual."
+                        />
                       </label>
                       <input
                         id="master-menu-margin"
@@ -3234,9 +3267,14 @@ export function OperationsPage() {
                             key={s.id}
                             className="flex items-center justify-between gap-2 rounded-[10px] bg-mint-subtle px-2.5 py-1"
                           >
-                            <span className="truncate font-medium text-mint-ink">
-                              {resolvedNama}
-                            </span>
+                            <AppTooltip
+                              content={`${resolvedNama} · Modal bahan per porsi`}
+                              className="min-w-0 flex-1"
+                            >
+                              <span className="block truncate font-medium text-mint-ink">
+                                {resolvedNama}
+                              </span>
+                            </AppTooltip>
                             <span className="shrink-0 font-bold tabular-nums text-mint-ink">
                               {Number.isFinite(numHpp) && numHpp > 0
                                 ? formatRupiah(numHpp)
@@ -3303,9 +3341,13 @@ export function OperationsPage() {
                     <div className="flex flex-col gap-1">
                       <label
                         htmlFor="master-sup-lead"
-                        className="text-[11px] font-semibold text-mint-ink"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-mint-ink"
                       >
-                        Kirim (Hari)
+                        <span>Kirim (Hari)</span>
+                        <InfoTooltip
+                          label="Penjelasan waktu kirim supplier"
+                          content="Perkiraan hari pengiriman sejak pesanan dikirim ke supplier."
+                        />
                       </label>
                       <input
                         id="master-sup-lead"
@@ -3477,9 +3519,13 @@ export function OperationsPage() {
                     <div className="flex flex-col gap-1">
                       <label
                         htmlFor="sup-harga-isi"
-                        className="text-[11px] font-semibold text-mint-ink"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-mint-ink"
                       >
-                        Isi (Satuan Dasar)
+                        <span>Isi (Satuan Dasar)</span>
+                        <InfoTooltip
+                          label="Penjelasan isi kemasan"
+                          content="Jumlah satuan dasar per 1 kemasan (misal 1 kg = 1000 gram)."
+                        />
                       </label>
                       <input
                         id="sup-harga-isi"
@@ -3942,9 +3988,14 @@ export function OperationsPage() {
                         className="flex flex-col gap-1 rounded-[14px] border border-mint-outline bg-mint-subtle px-3.5 py-2.5 text-[12px]"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-bold text-mint-ink">
-                            {log.aksi ?? "ACTION"} · {log.entitas ?? "-"}
-                          </span>
+                          <AppTooltip content="Jenis aksi sistem dan data yang berubah pada waktu tersebut.">
+                            <span
+                              tabIndex={0}
+                              className="font-mono font-bold text-mint-ink"
+                            >
+                              {log.aksi ?? "ACTION"} · {log.entitas ?? "-"}
+                            </span>
+                          </AppTooltip>
                           <span className="text-[11px] text-mint-muted">
                             {log.createdAt?.slice(0, 19).replace("T", " ") ??
                               ""}
@@ -3994,17 +4045,19 @@ export function OperationsPage() {
                     {selectedMasterMenu.nama}
                   </h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditMenuModalOpen(false);
-                    setConfirmDeactivateMenu(false);
-                  }}
-                  aria-label="Tutup dialog edit menu"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
-                >
-                  <X size={16} weight="bold" aria-hidden="true" />
-                </button>
+                <AppTooltip content="Tutup jendela (Esc)">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditMenuModalOpen(false);
+                      setConfirmDeactivateMenu(false);
+                    }}
+                    aria-label="Tutup dialog edit menu"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
+                  >
+                    <X size={16} weight="bold" aria-hidden="true" />
+                  </button>
+                </AppTooltip>
               </header>
 
               <form onSubmit={handleUpdateMenu} className="flex flex-col gap-3">
@@ -4158,17 +4211,19 @@ export function OperationsPage() {
                     {selectedMasterBahan.nama}
                   </h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditBahanModalOpen(false);
-                    setConfirmDeactivateBahan(false);
-                  }}
-                  aria-label="Tutup dialog edit bahan"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
-                >
-                  <X size={16} weight="bold" aria-hidden="true" />
-                </button>
+                <AppTooltip content="Tutup jendela (Esc)">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditBahanModalOpen(false);
+                      setConfirmDeactivateBahan(false);
+                    }}
+                    aria-label="Tutup dialog edit bahan"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
+                  >
+                    <X size={16} weight="bold" aria-hidden="true" />
+                  </button>
+                </AppTooltip>
               </header>
 
               <form onSubmit={handleUpdateBahan} className="flex flex-col gap-3">
@@ -4339,17 +4394,19 @@ export function OperationsPage() {
                     {selectedMasterSupplier.nama}
                   </h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditSupModalOpen(false);
-                    setConfirmDeactivateSup(false);
-                  }}
-                  aria-label="Tutup dialog edit supplier"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
-                >
-                  <X size={16} weight="bold" aria-hidden="true" />
-                </button>
+                <AppTooltip content="Tutup jendela (Esc)">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditSupModalOpen(false);
+                      setConfirmDeactivateSup(false);
+                    }}
+                    aria-label="Tutup dialog edit supplier"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-mint-outline bg-mint-subtle text-mint-ink hover:bg-mint-card"
+                  >
+                    <X size={16} weight="bold" aria-hidden="true" />
+                  </button>
+                </AppTooltip>
               </header>
 
               <form

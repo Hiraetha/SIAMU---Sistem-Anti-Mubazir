@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CaretDown, Check } from "@phosphor-icons/react";
+import { AppTooltip } from "./AppTooltip";
 
 export interface AppSelectOption {
   value: string;
@@ -56,30 +57,35 @@ export function AppSelect({
 
   return (
     <div ref={rootRef} className={`relative ${wrapperClassName}`}>
-      <button
-        id={id}
-        type="button"
-        disabled={disabled}
-        aria-label={ariaLabel}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => {
-          if (!disabled) setOpen((prev) => !prev);
-        }}
-        className={`flex w-full items-center justify-between gap-2 border border-mint-outline bg-mint-card text-left font-medium transition-colors hover:border-mint-ink focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink disabled:cursor-not-allowed disabled:opacity-50 ${
-          isPlaceholder ? "text-mint-muted" : "text-mint-ink"
-        } ${className}`}
+      <AppTooltip
+        content={!open && displayLabel.length >= 20 ? displayLabel : ""}
+        className="block w-full"
       >
-        <span className="min-w-0 flex-1 truncate">{displayLabel}</span>
-        <CaretDown
-          size={13}
-          weight="bold"
-          aria-hidden="true"
-          className={`shrink-0 text-mint-muted transition-transform duration-150 ${
-            open ? "rotate-180 text-mint-ink" : ""
-          }`}
-        />
-      </button>
+        <button
+          id={id}
+          type="button"
+          disabled={disabled}
+          aria-label={ariaLabel}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => {
+            if (!disabled) setOpen((prev) => !prev);
+          }}
+          className={`flex w-full items-center justify-between gap-2 border border-mint-outline bg-mint-card text-left font-medium transition-colors hover:border-mint-ink focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink disabled:cursor-not-allowed disabled:opacity-50 ${
+            isPlaceholder ? "text-mint-muted" : "text-mint-ink"
+          } ${className}`}
+        >
+          <span className="min-w-0 flex-1 truncate">{displayLabel}</span>
+          <CaretDown
+            size={13}
+            weight="bold"
+            aria-hidden="true"
+            className={`shrink-0 text-mint-muted transition-transform duration-150 ${
+              open ? "rotate-180 text-mint-ink" : ""
+            }`}
+          />
+        </button>
+      </AppTooltip>
 
       {open && (
         <ul

@@ -115,13 +115,15 @@ export function AppTooltip({
                   ? "translate(-50%, -100%)"
                   : "translate(-50%, 0)",
             }}
-            className="dash-fade pointer-events-none fixed z-[80] flex items-start gap-2 rounded-tl-[6px] rounded-tr-[16px] rounded-br-[16px] rounded-bl-[16px] border border-mint-ink bg-mint-card px-3 py-2 text-[12px] font-medium leading-snug text-mint-ink shadow-[0_14px_32px_rgba(0,0,0,0.18)]"
+            className="pointer-events-none fixed z-[80]"
           >
-            <span
-              aria-hidden="true"
-              className="mt-1 h-2 w-2 shrink-0 rounded-full border border-mint-ink bg-spring-mint"
-            />
-            <span>{content}</span>
+            <span className="dash-fade flex items-start gap-2 rounded-tl-[6px] rounded-tr-[16px] rounded-br-[16px] rounded-bl-[16px] border border-mint-ink bg-mint-card px-3 py-2 text-[12px] font-medium leading-snug text-mint-ink shadow-[0_14px_32px_rgba(0,0,0,0.18)]">
+              <span
+                aria-hidden="true"
+                className="mt-1 h-2 w-2 shrink-0 rounded-full border border-mint-ink bg-spring-mint"
+              />
+              <span>{content}</span>
+            </span>
           </span>,
           document.body
         )}

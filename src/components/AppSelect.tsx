@@ -31,7 +31,9 @@ export function AppSelect({
   wrapperClassName = "",
 }: AppSelectProps) {
   const [open, setOpen] = useState(false);
+  const [isTruncated, setIsTruncated] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const labelRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -55,10 +57,15 @@ export function AppSelect({
   const displayLabel = selectedOption?.label ?? placeholder;
   const isPlaceholder = !selectedOption || selectedOption.value === "";
 
+  const checkTruncated = () => {
+    const el = labelRef.current;
+    setIsTruncated(Boolean(el && el.scrollWidth > el.clientWidth + 1));
+  };
+
   return (
     <div ref={rootRef} className={`relative ${wrapperClassName}`}>
       <AppTooltip
-        content={!open && displayLabel.length >= 20 ? displayLabel : ""}
+        content={!open && isTruncated ? displayLabel : ""}
         className="block w-full"
       >
         <button
@@ -68,6 +75,8 @@ export function AppSelect({
           aria-label={ariaLabel}
           aria-haspopup="listbox"
           aria-expanded={open}
+          onMouseEnter={checkTruncated}
+          onFocus={checkTruncated}
           onClick={() => {
             if (!disabled) setOpen((prev) => !prev);
           }}
@@ -75,7 +84,9 @@ export function AppSelect({
             isPlaceholder ? "text-mint-muted" : "text-mint-ink"
           } ${className}`}
         >
-          <span className="min-w-0 flex-1 truncate">{displayLabel}</span>
+          <span ref={labelRef} className="min-w-0 flex-1 truncate">
+            {displayLabel}
+          </span>
           <CaretDown
             size={13}
             weight="bold"

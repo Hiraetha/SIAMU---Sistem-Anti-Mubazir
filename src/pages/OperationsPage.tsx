@@ -2431,6 +2431,7 @@ export function OperationsPage() {
                       <input
                         id="po-satuan"
                         type="text"
+                        list="satuan-pasar-options"
                         value={poSatuan}
                         onChange={(e) => setPoSatuan(e.target.value)}
                         placeholder="kg / ikat"
@@ -2899,6 +2900,7 @@ export function OperationsPage() {
                       <input
                         id="konv-satuan"
                         type="text"
+                        list="satuan-pasar-options"
                         value={konvSatuan}
                         onChange={(e) => setKonvSatuan(e.target.value)}
                         placeholder="kg / ikat"
@@ -3110,7 +3112,19 @@ export function OperationsPage() {
                     <select
                       id="resep-bahan-select"
                       value={resepBahanId}
-                      onChange={(e) => setResepBahanId(e.target.value)}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setResepBahanId(nextId);
+                        const found = bahanOptions.find((b) => b.id === nextId);
+                        if (
+                          found &&
+                          (found.satuan === "gram" ||
+                            found.satuan === "ml" ||
+                            found.satuan === "pcs")
+                        ) {
+                          setResepUnit(found.satuan);
+                        }
+                      }}
                       className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
                     >
                       <option value="">Pilih bahan</option>
@@ -3456,6 +3470,7 @@ export function OperationsPage() {
                       <input
                         id="sup-harga-kemasan"
                         type="text"
+                        list="satuan-pasar-options"
                         value={supHargaKemasan}
                         onChange={(e) => setSupHargaKemasan(e.target.value)}
                         placeholder="kg / karung"
@@ -3949,6 +3964,21 @@ export function OperationsPage() {
           )}
         </main>
       </div>
+
+      <datalist id="satuan-pasar-options">
+        <option value="kg" />
+        <option value="gram" />
+        <option value="liter" />
+        <option value="ml" />
+        <option value="pcs" />
+        <option value="ikat" />
+        <option value="karung" />
+        <option value="bungkus" />
+        <option value="botol" />
+        <option value="jerigen" />
+        <option value="rak" />
+        <option value="dus" />
+      </datalist>
 
       {editMenuModalOpen &&
         selectedMasterMenu &&

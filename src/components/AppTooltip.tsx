@@ -9,10 +9,12 @@ import {
 import { createPortal } from "react-dom";
 import { Info } from "@phosphor-icons/react";
 
+type TooltipPlacement = "top" | "bottom" | "right" | "left";
+
 interface AppTooltipProps {
   content: string;
   children: ReactNode;
-  placement?: "top" | "bottom";
+  placement?: TooltipPlacement;
   className?: string;
 }
 
@@ -29,7 +31,7 @@ export function AppTooltip({
   const [coords, setCoords] = useState<{
     top: number;
     left: number;
-    resolvedPlacement: "top" | "bottom";
+    resolvedPlacement: TooltipPlacement;
   } | null>(null);
   const triggerRef = useRef<HTMLSpanElement>(null);
   const tooltipId = useId();
@@ -41,11 +43,39 @@ export function AppTooltip({
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
-    let resolvedPlacement = placement;
+    let resolvedPlacement: TooltipPlacement = placement;
     if (placement === "top" && rect.top < 84) {
       resolvedPlacement = "bottom";
     } else if (placement === "bottom" && vh - rect.bottom < 84) {
       resolvedPlacement = "top";
+    } else if (
+      placement === "right" &&
+      vw - rect.right < TOOLTIP_MAX_WIDTH + EDGE_MARGIN + 10
+    ) {
+      resolvedPlacement = rect.left > TOOLTIP_MAX_WIDTH + EDGE_MARGIN + 10 ? "left" : "top";
+    } else if (
+      placement === "left" &&
+      rect.left < TOOLTIP_MAX_WIDTH + EDGE_MARGIN + 10
+    ) {
+      resolvedPlacement = vw - rect.right > TOOLTIP_MAX_WIDTH + EDGE_MARGIN + 10 ? "right" : "top";
+    }
+
+    if (resolvedPlacement === "right") {
+      setCoords({
+        top: rect.top + rect.height / 2,
+        left: rect.right + 10,
+        resolvedPlacement,
+      });
+      return;
+    }
+
+    if (resolvedPlacement === "left") {
+      setCoords({
+        top: rect.top + rect.height / 2,
+        left: rect.left - 10,
+        resolvedPlacement,
+      });
+      return;
     }
 
     const centerX = rect.left + rect.width / 2;
@@ -82,6 +112,19 @@ export function AppTooltip({
     return <>{children}</>;
   }
 
+  const getTransform = (p: TooltipPlacement) => {
+    switch (p) {
+      case "right":
+        return "translate(0, -50%)";
+      case "left":
+        return "translate(-100%, -50%)";
+      case "bottom":
+        return "translate(-50%, 0)";
+      default:
+        return "translate(-50%, -100%)";
+    }
+  };
+
   return (
     <span
       ref={triggerRef}
@@ -110,10 +153,7 @@ export function AppTooltip({
               top: coords.top,
               left: coords.left,
               maxWidth: TOOLTIP_MAX_WIDTH,
-              transform:
-                coords.resolvedPlacement === "top"
-                  ? "translate(-50%, -100%)"
-                  : "translate(-50%, 0)",
+              transform: getTransform(coords.resolvedPlacement),
             }}
             className="pointer-events-none fixed z-[80]"
           >
@@ -134,7 +174,7 @@ export function AppTooltip({
 interface InfoTooltipProps {
   content: string;
   label?: string;
-  placement?: "top" | "bottom";
+  placement?: TooltipPlacement;
 }
 
 export function InfoTooltip({

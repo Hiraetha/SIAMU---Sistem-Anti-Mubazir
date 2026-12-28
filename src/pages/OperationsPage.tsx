@@ -1606,6 +1606,7 @@ export function OperationsPage() {
                     <h1 className="inline-flex items-center gap-1.5 font-display text-[20px] font-bold text-mint-ink">
                       <span>Daftar Batch Aktif (Urutan FEFO)</span>
                       <InfoTooltip
+                        placement="right"
                         label="Penjelasan urutan FEFO"
                         content="Bahan yang paling cepat kedaluwarsa diprioritaskan dipakai duluan."
                       />
@@ -3538,7 +3539,6 @@ export function OperationsPage() {
                       />
                     </div>
                   </div>
-
                   <button
                     type="button"
                     disabled={

@@ -16,6 +16,7 @@ interface AppTooltipProps {
   children: ReactNode;
   placement?: TooltipPlacement;
   className?: string;
+  clickToToggle?: boolean;
 }
 
 const TOOLTIP_MAX_WIDTH = 250;
@@ -26,6 +27,7 @@ export function AppTooltip({
   children,
   placement = "top",
   className = "inline-flex items-center",
+  clickToToggle = false,
 }: AppTooltipProps) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<{
@@ -62,7 +64,7 @@ export function AppTooltip({
 
     if (resolvedPlacement === "right") {
       setCoords({
-        top: rect.top + rect.height / 2,
+        top: Math.min(Math.max(rect.top + rect.height / 2, 36), vh - 36),
         left: rect.right + 10,
         resolvedPlacement,
       });
@@ -71,7 +73,7 @@ export function AppTooltip({
 
     if (resolvedPlacement === "left") {
       setCoords({
-        top: rect.top + rect.height / 2,
+        top: Math.min(Math.max(rect.top + rect.height / 2, 36), vh - 36),
         left: rect.left - 10,
         resolvedPlacement,
       });
@@ -98,13 +100,23 @@ export function AppTooltip({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        triggerRef.current &&
+        !triggerRef.current.contains(e.target as Node)
+      ) {
+        setOpen(false);
+      }
+    };
     window.addEventListener("scroll", updatePosition, true);
     window.addEventListener("resize", updatePosition);
     window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
     return () => {
       window.removeEventListener("scroll", updatePosition, true);
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
     };
   }, [open, updatePosition]);
 
@@ -135,9 +147,24 @@ export function AppTooltip({
         setOpen(true);
       }}
       onMouseLeave={() => setOpen(false)}
-      onFocus={() => {
-        updatePosition();
-        setOpen(true);
+      onMouseDown={() => {
+        if (!clickToToggle) setOpen(false);
+      }}
+      onClick={(e) => {
+        if (clickToToggle) {
+          e.preventDefault();
+          updatePosition();
+          setOpen((prev) => !prev);
+        }
+      }}
+      onFocus={(e) => {
+        if (
+          e.target instanceof HTMLElement &&
+          e.target.matches(":focus-visible")
+        ) {
+          updatePosition();
+          setOpen(true);
+        }
       }}
       onBlur={() => setOpen(false)}
     >
@@ -183,11 +210,10 @@ export function InfoTooltip({
   placement = "top",
 }: InfoTooltipProps) {
   return (
-    <AppTooltip content={content} placement={placement}>
+    <AppTooltip content={content} placement={placement} clickToToggle>
       <button
         type="button"
         aria-label={label}
-        onClick={(e) => e.preventDefault()}
         className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-mint-muted transition-colors hover:text-mint-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint-ink"
       >
         <Info size={13} weight="bold" aria-hidden="true" />

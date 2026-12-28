@@ -2848,7 +2848,6 @@ export function OperationsPage() {
                           setEditBahanModalOpen(true);
                         }}
                         aria-label="Edit nama dan detail bahan"
-                        title="Ubah nama, kategori, stok minimum, umur simpan, atau nonaktifkan bahan"
                         className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-[10px] border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-ink transition-colors hover:border-mint-ink hover:bg-mint-subtle disabled:opacity-45"
                       >
                         <PencilSimple
@@ -3113,7 +3112,6 @@ export function OperationsPage() {
                           setEditMenuModalOpen(true);
                         }}
                         aria-label="Edit nama dan detail menu"
-                        title="Ubah nama, kategori, harga jual, atau nonaktifkan menu"
                         className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-[10px] border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-ink transition-colors hover:border-mint-ink hover:bg-mint-subtle disabled:opacity-45"
                       >
                         <PencilSimple
@@ -3471,7 +3469,6 @@ export function OperationsPage() {
                           setEditSupModalOpen(true);
                         }}
                         aria-label="Edit nama dan detail supplier"
-                        title="Ubah nama, kontak WA, lead time, minimal order, ongkir, atau nonaktifkan supplier"
                         className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-[10px] border border-mint-outline bg-mint-card px-3 text-[12px] font-semibold text-mint-ink transition-colors hover:border-mint-ink hover:bg-mint-subtle disabled:opacity-45"
                       >
                         <PencilSimple

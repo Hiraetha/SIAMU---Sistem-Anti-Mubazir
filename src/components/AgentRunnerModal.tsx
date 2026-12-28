@@ -283,7 +283,7 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
 
     if (!isOwner) {
       setErrorMsg(
-        "Akun Anda login sebagai Staf. Endpoint POST /api/v1/agent/run khusus untuk Pemilik. Gunakan tombol Keluar ke Mode Demo di atas jika ingin mencoba simulasi."
+        "Akun Anda login sebagai Staf. Fitur menjalankan Agen AI khusus untuk Pemilik. Gunakan tombol Keluar ke Demo di atas jika ingin mencoba simulasi."
       );
       return;
     }

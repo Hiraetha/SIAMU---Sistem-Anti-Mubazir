@@ -937,7 +937,6 @@ export function DashboardPage() {
                         key={item.id}
                         type="button"
                         aria-expanded={isExpanded}
-                        title={`${item.nama} (${item.stok} ${item.satuan})`}
                         onClick={() =>
                           setExpandedStockId((prev) =>
                             prev === item.id ? null : item.id

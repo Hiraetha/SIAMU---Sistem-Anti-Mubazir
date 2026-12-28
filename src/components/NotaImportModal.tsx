@@ -30,6 +30,7 @@ import {
   STOK_TEMPLATE_FILENAME,
 } from "../lib/stokTemplateExcel";
 import { AppSelect } from "./AppSelect";
+import { UnitSelect } from "./UnitSelect";
 
 interface NotaImportModalProps {
   open: boolean;
@@ -897,13 +898,11 @@ export function NotaImportModal({
                         onChange={(e) => setManualQty(e.target.value)}
                         className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
                       />
-                      <input
-                        aria-label="Satuan bahan"
-                        type="text"
+                      <UnitSelect
+                        id="manual-satuan"
                         value={manualSatuan}
-                        onChange={(e) => setManualSatuan(e.target.value)}
-                        placeholder="kg / gram / pcs"
-                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
+                        onChange={setManualSatuan}
+                        className="min-h-[42px] rounded-[12px] px-3 text-[13px]"
                       />
                     </div>
                   </div>

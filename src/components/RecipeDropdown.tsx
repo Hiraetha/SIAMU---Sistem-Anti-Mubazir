@@ -145,7 +145,7 @@ export function RecipeDropdown({
         <div
           id="recipe-listbox"
           role="listbox"
-          aria-label="Daftar 12 resep warung"
+          aria-label={`Daftar ${recipes.length} resep warung`}
           tabIndex={-1}
           onKeyDown={handleListKeyDown}
           className="dash-fade absolute inset-x-0 top-full mt-1.5 max-h-[256px] overflow-y-auto rounded-[22px] border border-mint-ink bg-mint-card p-1.5 shadow-[0_16px_36px_rgba(0,26,14,0.14)]"

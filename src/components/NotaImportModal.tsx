@@ -30,7 +30,7 @@ import {
   STOK_TEMPLATE_FILENAME,
 } from "../lib/stokTemplateExcel";
 import { AppSelect } from "./AppSelect";
-import { UnitSelect } from "./UnitSelect";
+import { MARKET_UNITS, UnitSelect } from "./UnitSelect";
 
 interface NotaImportModalProps {
   open: boolean;
@@ -1065,82 +1065,114 @@ export function NotaImportModal({
                         )}
 
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                          <AppSelect
-                            ariaLabel={`Master bahan untuk ${row.namaBahan}`}
-                            value={edit.bahanId}
-                            onChange={(val) =>
-                              setRowEdits((prev) => ({
-                                ...prev,
-                                [row.rowId]: {
-                                  ...edit,
-                                  bahanId: val,
-                                },
-                              }))
-                            }
-                            options={[
-                              { value: "", label: "Master bahan" },
-                              ...liveBahan.map((b) => ({
-                                value: b.id,
-                                label: `${b.nama} (${b.satuanDasar})`,
-                              })),
-                            ]}
-                            className="min-h-[38px] rounded-[10px] px-2 text-[12px]"
-                          />
-                          <input
-                            aria-label={`Jumlah ${row.namaBahan}`}
-                            type="number"
-                            step="any"
-                            value={edit.qty}
-                            onChange={(e) =>
-                              setRowEdits((prev) => ({
-                                ...prev,
-                                [row.rowId]: { ...edit, qty: e.target.value },
-                              }))
-                            }
-                            className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2 text-[12px]"
-                          />
-                          <input
-                            aria-label={`Satuan ${row.namaBahan}`}
-                            type="text"
-                            value={edit.satuan}
-                            onChange={(e) =>
-                              setRowEdits((prev) => ({
-                                ...prev,
-                                [row.rowId]: { ...edit, satuan: e.target.value },
-                              }))
-                            }
-                            className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2 text-[12px]"
-                          />
-                          <input
-                            aria-label={`Total harga ${row.namaBahan}`}
-                            type="number"
-                            value={edit.hargaTotal}
-                            onChange={(e) =>
-                              setRowEdits((prev) => ({
-                                ...prev,
-                                [row.rowId]: {
-                                  ...edit,
-                                  hargaTotal: e.target.value,
-                                },
-                              }))
-                            }
-                            className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2 text-[12px]"
-                          />
-                          <input
-                            aria-label={`Kedaluwarsa ${row.namaBahan}`}
-                            type="date"
-                            value={edit.tglKedaluwarsa}
-                            onChange={(e) =>
-                              setRowEdits((prev) => ({
-                                ...prev,
-                                [row.rowId]: {
-                                  ...edit,
-                                  tglKedaluwarsa: e.target.value,
-                                },
-                              }))
-                            }
-                            className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2 text-[12px]"
-                          />
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-[10px] font-semibold text-mint-muted">
+                              Master Bahan
+                            </span>
+                            <AppSelect
+                              ariaLabel={`Master bahan untuk ${row.namaBahan}`}
+                              value={edit.bahanId}
+                              onChange={(val) =>
+                                setRowEdits((prev) => ({
+                                  ...prev,
+                                  [row.rowId]: {
+                                    ...edit,
+                                    bahanId: val,
+                                  },
+                                }))
+                              }
+                              options={[
+                                { value: "", label: "Pilih bahan" },
+                                ...liveBahan.map((b) => ({
+                                  value: b.id,
+                                  label: `${b.nama} (${b.satuanDasar})`,
+                                })),
+                              ]}
+                              className="min-h-[38px] rounded-[10px] px-2 text-[12px]"
+                            />
+                          </div>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-[10px] font-semibold text-mint-muted">
+                              Jumlah
+                            </span>
+                            <input
+                              aria-label={`Jumlah ${row.namaBahan}`}
+                              type="number"
+                              step="any"
+                              value={edit.qty}
+                              onChange={(e) =>
+                                setRowEdits((prev) => ({
+                                  ...prev,
+                                  [row.rowId]: { ...edit, qty: e.target.value },
+                                }))
+                              }
+                              className="min-h-[38px] w-full rounded-[10px] border border-mint-outline bg-mint-card px-2 text-[12px]"
+                            />
+                          </div>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-[10px] font-semibold text-mint-muted">
+                              Satuan
+                            </span>
+                            <UnitSelect
+                              id={`staging-satuan-${row.rowId}`}
+                              value={edit.satuan}
+                              onChange={(val) =>
+                                setRowEdits((prev) => ({
+                                  ...prev,
+                                  [row.rowId]: { ...edit, satuan: val },
+                                }))
+                              }
+                              options={
+                                edit.satuan &&
+                                !(MARKET_UNITS as readonly string[]).includes(
+                                  edit.satuan
+                                )
+                                  ? [edit.satuan, ...MARKET_UNITS]
+                                  : MARKET_UNITS
+                              }
+                              className="min-h-[38px] rounded-[10px] px-2 text-[12px]"
+                            />
+                          </div>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-[10px] font-semibold text-mint-muted">
+                              Total Harga (Rp)
+                            </span>
+                            <input
+                              aria-label={`Total harga ${row.namaBahan}`}
+                              type="number"
+                              value={edit.hargaTotal}
+                              onChange={(e) =>
+                                setRowEdits((prev) => ({
+                                  ...prev,
+                                  [row.rowId]: {
+                                    ...edit,
+                                    hargaTotal: e.target.value,
+                                  },
+                                }))
+                              }
+                              className="min-h-[38px] w-full rounded-[10px] border border-mint-outline bg-mint-card px-2 text-[12px]"
+                            />
+                          </div>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-[10px] font-semibold text-mint-muted">
+                              Kedaluwarsa
+                            </span>
+                            <input
+                              aria-label={`Kedaluwarsa ${row.namaBahan}`}
+                              type="date"
+                              value={edit.tglKedaluwarsa}
+                              onChange={(e) =>
+                                setRowEdits((prev) => ({
+                                  ...prev,
+                                  [row.rowId]: {
+                                    ...edit,
+                                    tglKedaluwarsa: e.target.value,
+                                  },
+                                }))
+                              }
+                              className="min-h-[38px] w-full rounded-[10px] border border-mint-outline bg-mint-card px-2 text-[12px]"
+                            />
+                          </div>
                         </div>
 
                         <div className="flex justify-end">

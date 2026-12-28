@@ -50,6 +50,10 @@ export function AppSelect({
     const rect = el.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    if (rect.width === 0 || rect.bottom < 0 || rect.top > vh) {
+      setOpen(false);
+      return;
+    }
     const width = Math.min(Math.max(rect.width, 140), vw - 24);
     const left = Math.min(Math.max(rect.left, 12), vw - width - 12);
     const top = rect.bottom + 6;
@@ -71,16 +75,22 @@ export function AppSelect({
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     const onScrollOrResize = () => updateMenuPosition();
     document.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("scroll", onScrollOrResize, true);
     window.addEventListener("resize", onScrollOrResize);
     return () => {
       document.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("scroll", onScrollOrResize, true);
       window.removeEventListener("resize", onScrollOrResize);
     };

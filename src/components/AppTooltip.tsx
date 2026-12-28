@@ -98,7 +98,12 @@ export function AppTooltip({
     if (!open) return;
     updatePosition();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setOpen(false);
+      }
     };
     const onPointerDown = (e: PointerEvent) => {
       if (
@@ -110,12 +115,12 @@ export function AppTooltip({
     };
     window.addEventListener("scroll", updatePosition, true);
     window.addEventListener("resize", updatePosition);
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("pointerdown", onPointerDown);
     return () => {
       window.removeEventListener("scroll", updatePosition, true);
       window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("pointerdown", onPointerDown);
     };
   }, [open, updatePosition]);

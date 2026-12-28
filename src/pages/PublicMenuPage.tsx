@@ -72,7 +72,19 @@ export function PublicMenuPage() {
       (r, idx) =>
         `${idx + 1}. ${r.nama} : ${formatRupiah(r.hargaJualSaatIni)} (${r.porsiTarget} porsi)`
     );
-    return `${title}\n${warungProfile.nama}\n\n${lines.join("\n")}\n\nAlamat: ${warungProfile.alamat}\nBuka: ${warungProfile.jamBuka}`;
+    const hasAlamat =
+      Boolean(warungProfile.alamat) &&
+      !warungProfile.alamat.toLowerCase().includes("belum diatur");
+    const hasJamBuka =
+      Boolean(warungProfile.jamBuka) &&
+      !warungProfile.jamBuka.toLowerCase().includes("belum diatur");
+    const infoLines = [
+      hasAlamat ? `Alamat: ${warungProfile.alamat}` : "",
+      hasJamBuka ? `Buka: ${warungProfile.jamBuka}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return `${title}\n${warungProfile.nama}\n\n${lines.join("\n")}${infoLines ? `\n\n${infoLines}` : ""}`;
   }, [
     publishedKonten?.teksSiapSalin,
     publishGate.judulPromo,
@@ -134,13 +146,13 @@ export function PublicMenuPage() {
               className="inline-flex min-h-[44px] items-center gap-2.5 rounded-[28px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint-ink"
             >
               <img
-                src="/siamu-logo.jpg"
+                src="/icons/logo-256.png"
                 alt="Logo SIAMU"
-                width={40}
-                height={40}
+                width={38}
+                height={38}
                 fetchPriority="high"
                 decoding="async"
-                className="h-10 w-10 shrink-0 rounded-[12px] object-cover shadow-[0_2px_8px_rgba(0,0,0,0.06)]"
+                className="h-9 w-9 shrink-0 object-contain"
               />
               <span className="font-display text-[22px] font-bold leading-none tracking-[-0.02em] text-mint-ink">
                 SIAMU
@@ -217,8 +229,17 @@ export function PublicMenuPage() {
                 className="shrink-0 text-mint-ink"
               />
               <span>
-                {warungProfile.nama} · {warungProfile.alamat} · Buka{" "}
-                {warungProfile.jamBuka}
+                {[
+                  warungProfile.nama,
+                  warungProfile.alamat,
+                  warungProfile.jamBuka
+                    ? warungProfile.jamBuka.toLowerCase().includes("belum diatur")
+                      ? warungProfile.jamBuka
+                      : `Buka ${warungProfile.jamBuka}`
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
             </p>
           </div>
@@ -309,7 +330,11 @@ export function PublicMenuPage() {
                 className="mt-2 inline-flex min-h-[48px] items-center gap-2 rounded-[28px] bg-mint-ink px-6 py-3 text-[14px] font-semibold text-mint-on-dark transition-colors hover:bg-mint-ink-hover"
               >
                 <SlidersHorizontal size={17} weight="bold" aria-hidden="true" />
-                <span>Atur di Dashboard Demo</span>
+                <span>
+                  {dataSource === "live"
+                    ? "Atur di Dashboard"
+                    : "Atur di Dashboard Demo"}
+                </span>
               </Link>
             </div>
           ) : (

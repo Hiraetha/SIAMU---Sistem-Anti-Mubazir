@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import {
   ArrowDown,
   ArrowRight,
@@ -24,7 +25,7 @@ const STEPS = [
   {
     num: "02",
     title: "Agen Susun Menu, Hitung HPP & Bandingkan Supplier",
-    desc: "Kalkulasi deterministik, bukan tebakan LLM",
+    desc: "Kalkulasi otomatis akurat, bukan sekadar tebakan AI",
     icon: Calculator,
   },
   {
@@ -36,6 +37,7 @@ const STEPS = [
 ] as const;
 
 export function LandingPage() {
+  const { isAuthenticated } = useAuth();
   return (
     <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden bg-mint-canvas text-mint-ink font-body antialiased selection:bg-spring-mint selection:text-mint-ink flex flex-col justify-center">
       <main
@@ -152,10 +154,12 @@ export function LandingPage() {
           style={{ animationDelay: "520ms" }}
         >
           <Link
-            to="/login"
+            to={isAuthenticated ? "/dashboard" : "/login"}
             className="group inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-[28px] bg-mint-ink px-7 py-4 font-body text-[16px] font-semibold leading-none text-mint-on-dark transition-[background-color,transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:bg-mint-ink-hover hover:shadow-[0_6px_18px_rgba(0,0,0,0.16)] active:translate-y-0 active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-mint-ink motion-reduce:transform-none motion-reduce:transition-none sm:w-auto sm:px-10"
           >
-            <span>Masuk Untuk Melanjutkan</span>
+            <span>
+              {isAuthenticated ? "Buka Dashboard" : "Masuk Untuk Melanjutkan"}
+            </span>
             <ArrowRight
               size={18}
               weight="bold"

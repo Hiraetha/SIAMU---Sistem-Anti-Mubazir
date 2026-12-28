@@ -1419,7 +1419,7 @@ export function OperationsPage() {
                   aria-hidden="true"
                   className={loadingLive ? "animate-spin" : ""}
                 />
-                <span>Sinkronkan API</span>
+                <span>Sinkronkan</span>
               </button>
             ) : (
               <Link
@@ -2467,52 +2467,71 @@ export function OperationsPage() {
 
                 {/* Active PO Lifecycle Controls */}
                 <div className="mt-1 flex flex-col gap-2.5 rounded-[18px] border border-mint-outline bg-mint-subtle p-4">
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-[13px] font-bold text-mint-ink">
-                      Tindak Lanjut Pesanan Aktif
-                    </span>
-                    <span className="text-[11px] text-mint-muted">
-                      ID terisi otomatis setelah Buat Draf PO. Lanjutkan ke
-                      approval, kirim, atau catat barang datang.
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[13px] font-bold text-mint-ink">
+                        Tindak Lanjut Pesanan Aktif
+                      </span>
+                      <span className="text-[11px] text-mint-muted">
+                        Otomatis terhubung setelah Buat Draf PO. Lanjutkan
+                        sesuai urutan tahap di bawah.
+                      </span>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums ${
+                        activePoId
+                          ? "border border-mint-ink bg-spring-mint text-mint-ink"
+                          : "border border-mint-outline bg-mint-card text-mint-muted"
+                      }`}
+                    >
+                      {activePoId
+                        ? `PO #${activePoId.slice(0, 8)}`
+                        : "Belum ada PO aktif"}
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="col-span-2 flex flex-col gap-1">
-                      <label
-                        htmlFor="po-active-id"
-                        className="text-[11px] font-semibold text-mint-ink"
-                      >
-                        ID Pesanan (PO Aktif)
-                      </label>
-                      <input
-                        id="po-active-id"
-                        type="text"
-                        value={activePoId}
-                        onChange={(e) => setActivePoId(e.target.value)}
-                        placeholder="Otomatis terisi saat Buat Draf PO"
-                        className="min-h-[40px] rounded-[10px] border border-mint-outline bg-mint-card px-3 font-mono text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      />
+
+                  <details className="rounded-[12px] border border-mint-outline/80 bg-mint-card px-3 py-2 text-[11px]">
+                    <summary className="cursor-pointer font-semibold text-mint-muted hover:text-mint-ink">
+                      Isi atau ubah ID PO manual (opsional)
+                    </summary>
+                    <div className="mt-2 grid grid-cols-3 gap-2">
+                      <div className="col-span-2 flex flex-col gap-1">
+                        <label
+                          htmlFor="po-active-id"
+                          className="text-[11px] font-semibold text-mint-ink"
+                        >
+                          ID Pesanan (PO Aktif)
+                        </label>
+                        <input
+                          id="po-active-id"
+                          type="text"
+                          value={activePoId}
+                          onChange={(e) => setActivePoId(e.target.value)}
+                          placeholder="Otomatis terisi saat Buat Draf PO"
+                          className="min-h-[36px] rounded-[10px] border border-mint-outline bg-mint-subtle px-2.5 font-mono text-[12px] focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor="po-active-version"
+                          className="text-[11px] font-semibold text-mint-ink"
+                        >
+                          Versi Data
+                        </label>
+                        <input
+                          id="po-active-version"
+                          type="number"
+                          min={1}
+                          value={activePoVersion}
+                          onChange={(e) =>
+                            setActivePoVersion(Number(e.target.value) || 1)
+                          }
+                          placeholder="1"
+                          className="min-h-[36px] rounded-[10px] border border-mint-outline bg-mint-subtle px-2.5 text-[12px] tabular-nums focus:border-mint-ink focus:bg-mint-card focus:outline-none"
+                        />
+                      </div>
                     </div>
-                    <div className="flex flex-col gap-1">
-                      <label
-                        htmlFor="po-active-version"
-                        className="text-[11px] font-semibold text-mint-ink"
-                      >
-                        Versi Data
-                      </label>
-                      <input
-                        id="po-active-version"
-                        type="number"
-                        min={1}
-                        value={activePoVersion}
-                        onChange={(e) =>
-                          setActivePoVersion(Number(e.target.value) || 1)
-                        }
-                        placeholder="1"
-                        className="min-h-[40px] rounded-[10px] border border-mint-outline bg-mint-card px-3 text-[12px] tabular-nums focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      />
-                    </div>
-                  </div>
+                  </details>
 
                   {/* Alur Utama 3 Tahap Berurutan */}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">

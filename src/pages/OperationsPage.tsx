@@ -57,23 +57,9 @@ import {
   formatRupiah,
 } from "../data/warungSeed";
 import { MenuAiDetailPanel } from "../components/MenuAiDetailPanel";
+import { UnitSelect } from "../components/UnitSelect";
 
 type OpsTab = "stok" | "menu-harian" | "restock" | "master" | "sistem";
-
-const MARKET_UNITS = [
-  "kg",
-  "gram",
-  "liter",
-  "ml",
-  "pcs",
-  "ikat",
-  "karung",
-  "bungkus",
-  "botol",
-  "jerigen",
-  "rak",
-  "dus",
-] as const;
 
 export function OperationsPage() {
   const { user, isAuthenticated, isOwner, logout } = useAuth();
@@ -1373,7 +1359,7 @@ export function OperationsPage() {
 
   return (
     <div className="min-h-[100dvh] bg-mint-canvas text-mint-ink font-body antialiased selection:bg-spring-mint selection:text-mint-ink">
-      <div className="mx-auto flex min-h-[100dvh] max-w-[1280px] flex-col gap-5 px-4 py-5 sm:px-6 lg:py-6">
+      <div className="mx-auto flex min-h-[100dvh] max-w-[1280px] flex-col gap-5 px-4 pb-24 pt-5 sm:px-6 lg:pt-6">
         {/* Top Header */}
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -2443,18 +2429,12 @@ export function OperationsPage() {
                       >
                         Satuan
                       </label>
-                      <select
+                      <UnitSelect
                         id="po-satuan"
                         value={poSatuan}
-                        onChange={(e) => setPoSatuan(e.target.value)}
-                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      >
-                        {MARKET_UNITS.map((u) => (
-                          <option key={u} value={u}>
-                            {u}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setPoSatuan}
+                        className="min-h-[42px] rounded-[12px] px-3 text-[13px]"
+                      />
                     </div>
                     <div className="flex flex-col gap-1">
                       <label
@@ -2915,18 +2895,11 @@ export function OperationsPage() {
                       >
                         Satuan Beli
                       </label>
-                      <select
+                      <UnitSelect
                         id="konv-satuan"
                         value={konvSatuan}
-                        onChange={(e) => setKonvSatuan(e.target.value)}
-                        className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      >
-                        {MARKET_UNITS.map((u) => (
-                          <option key={u} value={u}>
-                            {u}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setKonvSatuan}
+                      />
                     </div>
                     <div className="flex flex-col gap-1">
                       <label
@@ -3505,18 +3478,11 @@ export function OperationsPage() {
                       >
                         Satuan Kemasan
                       </label>
-                      <select
+                      <UnitSelect
                         id="sup-harga-kemasan"
                         value={supHargaKemasan}
-                        onChange={(e) => setSupHargaKemasan(e.target.value)}
-                        className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      >
-                        {MARKET_UNITS.map((u) => (
-                          <option key={u} value={u}>
-                            {u}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setSupHargaKemasan}
+                      />
                     </div>
                     <div className="flex flex-col gap-1">
                       <label

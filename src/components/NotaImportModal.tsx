@@ -29,6 +29,7 @@ import {
   parseStokExcelToCsv,
   STOK_TEMPLATE_FILENAME,
 } from "../lib/stokTemplateExcel";
+import { AppSelect } from "./AppSelect";
 
 interface NotaImportModalProps {
   open: boolean;
@@ -594,19 +595,19 @@ export function NotaImportModal({
                   >
                     Supplier (Opsional)
                   </label>
-                  <select
+                  <AppSelect
                     id="nota-supplier"
                     value={supplierId}
-                    onChange={(e) => setSupplierId(e.target.value)}
-                    className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] text-mint-ink"
-                  >
-                    <option value="">Pilih supplier</option>
-                    {liveSuppliers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.nama}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setSupplierId}
+                    options={[
+                      { value: "", label: "Pilih supplier" },
+                      ...liveSuppliers.map((s) => ({
+                        value: s.id,
+                        label: s.nama,
+                      })),
+                    ]}
+                    className="min-h-[42px] rounded-[12px] px-3 text-[13px]"
+                  />
                 </div>
               </div>
 
@@ -858,28 +859,26 @@ export function NotaImportModal({
                     >
                       Cocokkan Master Bahan (Opsional)
                     </label>
-                    <select
+                    <AppSelect
                       id="manual-bahan-id"
                       value={manualBahanId}
-                      onChange={(e) => {
-                        setManualBahanId(e.target.value);
-                        const match = liveBahan.find(
-                          (b) => b.id === e.target.value
-                        );
+                      onChange={(val) => {
+                        setManualBahanId(val);
+                        const match = liveBahan.find((b) => b.id === val);
                         if (match) {
                           if (!manualNama) setManualNama(match.nama);
                           setManualSatuan(match.satuanDasar);
                         }
                       }}
-                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
-                    >
-                      <option value="">Otomatis cocokkan nama</option>
-                      {liveBahan.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.nama} ({b.satuanDasar})
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: "", label: "Otomatis cocokkan nama" },
+                        ...liveBahan.map((b) => ({
+                          value: b.id,
+                          label: `${b.nama} (${b.satuanDasar})`,
+                        })),
+                      ]}
+                      className="min-h-[42px] rounded-[12px] px-3 text-[13px]"
+                    />
                   </div>
                   <div className="flex flex-col gap-1">
                     <label
@@ -1067,27 +1066,27 @@ export function NotaImportModal({
                         )}
 
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                          <select
-                            aria-label={`Master bahan untuk ${row.namaBahan}`}
+                          <AppSelect
+                            ariaLabel={`Master bahan untuk ${row.namaBahan}`}
                             value={edit.bahanId}
-                            onChange={(e) =>
+                            onChange={(val) =>
                               setRowEdits((prev) => ({
                                 ...prev,
                                 [row.rowId]: {
                                   ...edit,
-                                  bahanId: e.target.value,
+                                  bahanId: val,
                                 },
                               }))
                             }
-                            className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2 text-[12px]"
-                          >
-                            <option value="">Master bahan</option>
-                            {liveBahan.map((b) => (
-                              <option key={b.id} value={b.id}>
-                                {b.nama} ({b.satuanDasar})
-                              </option>
-                            ))}
-                          </select>
+                            options={[
+                              { value: "", label: "Master bahan" },
+                              ...liveBahan.map((b) => ({
+                                value: b.id,
+                                label: `${b.nama} (${b.satuanDasar})`,
+                              })),
+                            ]}
+                            className="min-h-[38px] rounded-[10px] px-2 text-[12px]"
+                          />
                           <input
                             aria-label={`Jumlah ${row.namaBahan}`}
                             type="number"

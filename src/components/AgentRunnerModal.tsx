@@ -40,6 +40,7 @@ import {
 } from "../lib/langkahMasak";
 import { formatRupiah } from "../data/warungSeed";
 import { QuestionCard } from "./evaluasi/QuestionRegistry";
+import { AppSelect } from "./AppSelect";
 
 interface AgentRunnerModalProps {
   open: boolean;
@@ -1126,17 +1127,22 @@ export function AgentRunnerModal({ open, onClose }: AgentRunnerModalProps) {
               >
                 Mode Perencanaan
               </label>
-              <select
+              <AppSelect
                 id="agent-mode"
                 value={mode}
-                onChange={(e) => setMode(e.target.value as AgentMode)}
-                className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-              >
-                <option value="llm">LLM (dengan fallback deterministik)</option>
-                <option value="aturan">
-                  Aturan Deterministik (cepat, tanpa LLM)
-                </option>
-              </select>
+                onChange={(v) => setMode(v as AgentMode)}
+                options={[
+                  {
+                    value: "llm",
+                    label: "AI Cerdas (dengan fallback aturan otomatis)",
+                  },
+                  {
+                    value: "aturan",
+                    label: "Aturan Deterministik (cepat, tanpa AI)",
+                  },
+                ]}
+                className="min-h-[40px] rounded-[12px] px-3 text-[13px]"
+              />
             </div>
 
             <div className="flex flex-col gap-1">

@@ -21,6 +21,7 @@ import { useWarung } from "../context/WarungContext";
 import { useEvaluasi } from "../hooks/useEvaluasi";
 import { QuestionCard } from "../components/evaluasi/QuestionRegistry";
 import { SaranCards } from "../components/evaluasi/SaranCards";
+import { AppSelect } from "../components/AppSelect";
 import { ApiError, getFriendlyErrorMessage } from "../lib/apiClient";
 import { agentApi } from "../lib/siamuApi";
 import { getTodayJakartaIso } from "../lib/siamuAdapters";
@@ -698,20 +699,19 @@ export function EvaluasiPage() {
                   >
                     Tipe hari
                   </label>
-                  <select
+                  <AppSelect
                     id="eval-tipe-hari"
                     value={tipeHari}
-                    onChange={(e) =>
-                      setTipeHari(
-                        e.target.value as "KERJA" | "AKHIR_PEKAN" | "LIBUR"
-                      )
+                    onChange={(v) =>
+                      setTipeHari(v as "KERJA" | "AKHIR_PEKAN" | "LIBUR")
                     }
-                    className="h-[42px] rounded-[14px] border border-mint-outline bg-mint-subtle px-3 text-[13px] font-semibold text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
-                  >
-                    <option value="KERJA">Hari Kerja</option>
-                    <option value="AKHIR_PEKAN">Akhir Pekan</option>
-                    <option value="LIBUR">Hari Libur</option>
-                  </select>
+                    options={[
+                      { value: "KERJA", label: "Hari Kerja" },
+                      { value: "AKHIR_PEKAN", label: "Akhir Pekan" },
+                      { value: "LIBUR", label: "Hari Libur" },
+                    ]}
+                    className="h-[42px] rounded-[14px] px-3 text-[13px] font-semibold"
+                  />
                 </div>
 
                 <div className="flex flex-col gap-1 lg:col-span-2">
@@ -721,23 +721,19 @@ export function EvaluasiPage() {
                   >
                     Pemicu
                   </label>
-                  <select
+                  <AppSelect
                     id="eval-pemicu"
                     value={pemicu}
-                    onChange={(e) =>
-                      setPemicu(
-                        e.target.value as
-                          | "MANUAL"
-                          | "AKHIR_HARI"
-                          | "SETELAH_NOTA"
-                      )
+                    onChange={(v) =>
+                      setPemicu(v as "MANUAL" | "AKHIR_HARI" | "SETELAH_NOTA")
                     }
-                    className="h-[42px] rounded-[14px] border border-mint-outline bg-mint-subtle px-3 text-[13px] font-semibold text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
-                  >
-                    <option value="AKHIR_HARI">Tutup Hari</option>
-                    <option value="MANUAL">Manual</option>
-                    <option value="SETELAH_NOTA">Setelah Nota</option>
-                  </select>
+                    options={[
+                      { value: "AKHIR_HARI", label: "Tutup Hari" },
+                      { value: "MANUAL", label: "Manual" },
+                      { value: "SETELAH_NOTA", label: "Setelah Nota" },
+                    ]}
+                    className="h-[42px] rounded-[14px] px-3 text-[13px] font-semibold"
+                  />
                 </div>
 
                 <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-4">
@@ -808,36 +804,35 @@ export function EvaluasiPage() {
                       >
                         Rencana Menu dari Agen AI (Opsional)
                       </label>
-                      <select
+                      <AppSelect
                         id="eval-kandidat-agent"
                         value={sourceAgentRunId}
-                        onChange={(e) => setSourceAgentRunId(e.target.value)}
-                        className="h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] font-medium text-mint-ink focus:border-mint-ink focus:outline-none"
-                      >
-                        <option value="">
-                          {kandidatAgent.length > 0
-                            ? `Pilih rencana Agen AI (${kandidatAgent.length} siap dievaluasi)`
-                            : "Semua menu harian aktif (belum ada kandidat Agen AI)"}
-                        </option>
-                        {kandidatAgent.map((k, idx) => {
-                          const runId =
-                            k.agentRunId ?? k.id ?? `kandidat-${idx}`;
-                          const label = [
-                            k.namaMenu ||
-                              k.ringkasan?.slice(0, 48) ||
-                              `Rencana #${idx + 1}`,
-                            k.tanggal ? `(${k.tanggal.slice(0, 10)})` : "",
-                            k.targetPorsi ? `· ${k.targetPorsi} porsi` : "",
-                          ]
-                            .filter(Boolean)
-                            .join(" ");
-                          return (
-                            <option key={runId} value={runId}>
-                              {label}
-                            </option>
-                          );
-                        })}
-                      </select>
+                        onChange={setSourceAgentRunId}
+                        options={[
+                          {
+                            value: "",
+                            label:
+                              kandidatAgent.length > 0
+                                ? `Pilih rencana Agen AI (${kandidatAgent.length} siap dievaluasi)`
+                                : "Semua menu harian aktif (belum ada kandidat Agen AI)",
+                          },
+                          ...kandidatAgent.map((k, idx) => {
+                            const runId =
+                              k.agentRunId ?? k.id ?? `kandidat-${idx}`;
+                            const label = [
+                              k.namaMenu ||
+                                k.ringkasan?.slice(0, 48) ||
+                                `Rencana #${idx + 1}`,
+                              k.tanggal ? `(${k.tanggal.slice(0, 10)})` : "",
+                              k.targetPorsi ? `· ${k.targetPorsi} porsi` : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" ");
+                            return { value: runId, label };
+                          }),
+                        ]}
+                        className="h-[42px] rounded-[12px] px-3 text-[13px]"
+                      />
                     </div>
 
                     <div className="flex flex-col gap-1">

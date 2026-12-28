@@ -57,6 +57,7 @@ import {
   formatRupiah,
 } from "../data/warungSeed";
 import { MenuAiDetailPanel } from "../components/MenuAiDetailPanel";
+import { AppSelect } from "../components/AppSelect";
 import { BASE_UNITS, UnitSelect } from "../components/UnitSelect";
 
 type OpsTab = "stok" | "menu-harian" | "restock" | "master" | "sistem";
@@ -1733,19 +1734,19 @@ export function OperationsPage() {
                     >
                       Pilih Batch / Bahan Stok
                     </label>
-                    <select
+                    <AppSelect
                       id="mutasi-batch"
                       value={mutasiBatchId}
-                      onChange={(e) => setMutasiBatchId(e.target.value)}
-                      className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
-                    >
-                      <option value="">Pilih batch aktif</option>
-                      {batchOptions.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.nama} ({b.qtyLabel})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setMutasiBatchId}
+                      options={[
+                        { value: "", label: "Pilih batch aktif" },
+                        ...batchOptions.map((b) => ({
+                          value: b.id,
+                          label: `${b.nama} (${b.qtyLabel})`,
+                        })),
+                      ]}
+                      className="min-h-[42px] rounded-[12px] px-3 text-[13px]"
+                    />
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5">
@@ -1756,18 +1757,17 @@ export function OperationsPage() {
                       >
                         Tipe Mutasi
                       </label>
-                      <select
+                      <AppSelect
                         id="mutasi-tipe"
                         value={mutasiTipe}
-                        onChange={(e) =>
-                          setMutasiTipe(e.target.value as MutasiTipe)
-                        }
-                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px]"
-                      >
-                        <option value="pakai">Pakai</option>
-                        <option value="buang">Buang</option>
-                        <option value="koreksi">Koreksi</option>
-                      </select>
+                        onChange={(v) => setMutasiTipe(v as MutasiTipe)}
+                        options={[
+                          { value: "pakai", label: "Pakai" },
+                          { value: "buang", label: "Buang" },
+                          { value: "koreksi", label: "Koreksi" },
+                        ]}
+                        className="min-h-[42px] rounded-[12px] px-3 text-[13px]"
+                      />
                     </div>
                     <div className="flex flex-col gap-1">
                       <label
@@ -2008,17 +2008,16 @@ export function OperationsPage() {
                           >
                             Kanal Siaran
                           </label>
-                          <select
+                          <AppSelect
                             id="konten-kanal"
                             value={kontenKanal}
-                            onChange={(e) =>
-                              setKontenKanal(e.target.value as KontenKanal)
-                            }
-                            className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                          >
-                            <option value="wa">WhatsApp</option>
-                            <option value="story">Instagram Story</option>
-                          </select>
+                            onChange={(v) => setKontenKanal(v as KontenKanal)}
+                            options={[
+                              { value: "wa", label: "WhatsApp" },
+                              { value: "story", label: "Instagram Story" },
+                            ]}
+                            className="min-h-[42px] rounded-[12px] px-3 text-[13px]"
+                          />
                         </div>
                         <div className="flex flex-col gap-1">
                           <label
@@ -2130,19 +2129,19 @@ export function OperationsPage() {
                           >
                             Pilih Menu
                           </label>
-                          <select
+                          <AppSelect
                             id="harga-menu-select"
                             value={hargaMenuId}
-                            onChange={(e) => setHargaMenuId(e.target.value)}
-                            className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                          >
-                            <option value="">Pilih menu</option>
-                            {menuOptions.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.nama} ({formatRupiah(m.hargaJual)})
-                              </option>
-                            ))}
-                          </select>
+                            onChange={setHargaMenuId}
+                            options={[
+                              { value: "", label: "Pilih menu" },
+                              ...menuOptions.map((m) => ({
+                                value: m.id,
+                                label: `${m.nama} (${formatRupiah(m.hargaJual)})`,
+                              })),
+                            ]}
+                            className="min-h-[42px] rounded-[12px] px-3 text-[13px]"
+                          />
                         </div>
                         <div className="flex flex-col gap-1">
                           <label
@@ -2366,19 +2365,19 @@ export function OperationsPage() {
                       >
                         Supplier Tujuan
                       </label>
-                      <select
+                      <AppSelect
                         id="po-sup"
                         value={poSupplierId}
-                        onChange={(e) => setPoSupplierId(e.target.value)}
-                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      >
-                        <option value="">Pilih supplier</option>
-                        {supplierOptions.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.nama}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setPoSupplierId}
+                        options={[
+                          { value: "", label: "Pilih supplier" },
+                          ...supplierOptions.map((s) => ({
+                            value: s.id,
+                            label: s.nama,
+                          })),
+                        ]}
+                        className="min-h-[42px] rounded-[12px] px-3 text-[13px]"
+                      />
                     </div>
                     <div className="flex flex-col gap-1">
                       <label
@@ -2387,19 +2386,19 @@ export function OperationsPage() {
                       >
                         Bahan yang Dipesan
                       </label>
-                      <select
+                      <AppSelect
                         id="po-bahan"
                         value={poBahanId}
-                        onChange={(e) => setPoBahanId(e.target.value)}
-                        className="min-h-[42px] rounded-[12px] border border-mint-outline bg-mint-card px-3 text-[13px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      >
-                        <option value="">Pilih bahan</option>
-                        {bahanOptions.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.nama} ({b.satuan})
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setPoBahanId}
+                        options={[
+                          { value: "", label: "Pilih bahan" },
+                          ...bahanOptions.map((b) => ({
+                            value: b.id,
+                            label: `${b.nama} (${b.satuan})`,
+                          })),
+                        ]}
+                        className="min-h-[42px] rounded-[12px] px-3 text-[13px]"
+                      />
                     </div>
                   </div>
 
@@ -2799,19 +2798,20 @@ export function OperationsPage() {
                       Pilih Bahan
                     </label>
                     <div className="flex items-center gap-2">
-                      <select
+                      <AppSelect
                         id="alias-bahan-select"
                         value={aliasBahanId}
-                        onChange={(e) => setAliasBahanId(e.target.value)}
-                        className="min-h-[38px] min-w-0 flex-1 rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      >
-                        <option value="">Pilih bahan</option>
-                        {bahanOptions.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.nama} ({b.satuan})
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setAliasBahanId}
+                        options={[
+                          { value: "", label: "Pilih bahan" },
+                          ...bahanOptions.map((b) => ({
+                            value: b.id,
+                            label: `${b.nama} (${b.satuan})`,
+                          })),
+                        ]}
+                        wrapperClassName="min-w-0 flex-1"
+                        className="min-h-[38px] rounded-[10px] px-2.5 text-[12px]"
+                      />
                       <button
                         type="button"
                         disabled={
@@ -3055,19 +3055,20 @@ export function OperationsPage() {
                       Pilih Menu
                     </label>
                     <div className="flex items-center gap-2">
-                      <select
+                      <AppSelect
                         id="resep-menu-select"
                         value={resepMenuId}
-                        onChange={(e) => setResepMenuId(e.target.value)}
-                        className="min-h-[38px] min-w-0 flex-1 rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      >
-                        <option value="">Pilih menu</option>
-                        {menuOptions.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.nama} ({formatRupiah(m.hargaJual)})
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setResepMenuId}
+                        options={[
+                          { value: "", label: "Pilih menu" },
+                          ...menuOptions.map((m) => ({
+                            value: m.id,
+                            label: `${m.nama} (${formatRupiah(m.hargaJual)})`,
+                          })),
+                        ]}
+                        wrapperClassName="min-w-0 flex-1"
+                        className="min-h-[38px] rounded-[10px] px-2.5 text-[12px]"
+                      />
                       <button
                         type="button"
                         disabled={
@@ -3098,11 +3099,10 @@ export function OperationsPage() {
                     >
                       Bahan yang Dipakai
                     </label>
-                    <select
+                    <AppSelect
                       id="resep-bahan-select"
                       value={resepBahanId}
-                      onChange={(e) => {
-                        const nextId = e.target.value;
+                      onChange={(nextId) => {
                         setResepBahanId(nextId);
                         const found = bahanOptions.find((b) => b.id === nextId);
                         if (
@@ -3114,15 +3114,15 @@ export function OperationsPage() {
                           setResepUnit(found.satuan);
                         }
                       }}
-                      className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                    >
-                      <option value="">Pilih bahan</option>
-                      {bahanOptions.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.nama} ({b.satuan})
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: "", label: "Pilih bahan" },
+                        ...bahanOptions.map((b) => ({
+                          value: b.id,
+                          label: `${b.nama} (${b.satuan})`,
+                        })),
+                      ]}
+                      className="min-h-[38px] rounded-[10px] px-2.5 text-[12px]"
+                    />
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
@@ -3381,19 +3381,20 @@ export function OperationsPage() {
                       Pilih Supplier
                     </label>
                     <div className="flex items-center gap-2">
-                      <select
+                      <AppSelect
                         id="sup-harga-supplier"
                         value={supHargaSupId}
-                        onChange={(e) => setSupHargaSupId(e.target.value)}
-                        className="min-h-[38px] min-w-0 flex-1 rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                      >
-                        <option value="">Pilih supplier</option>
-                        {supplierOptions.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.nama}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setSupHargaSupId}
+                        options={[
+                          { value: "", label: "Pilih supplier" },
+                          ...supplierOptions.map((s) => ({
+                            value: s.id,
+                            label: s.nama,
+                          })),
+                        ]}
+                        wrapperClassName="min-w-0 flex-1"
+                        className="min-h-[38px] rounded-[10px] px-2.5 text-[12px]"
+                      />
                       <button
                         type="button"
                         disabled={
@@ -3426,19 +3427,19 @@ export function OperationsPage() {
                     >
                       Pilih Bahan
                     </label>
-                    <select
+                    <AppSelect
                       id="sup-harga-bahan"
                       value={supHargaBahanId}
-                      onChange={(e) => setSupHargaBahanId(e.target.value)}
-                      className="min-h-[38px] rounded-[10px] border border-mint-outline bg-mint-card px-2.5 text-[12px] focus:border-mint-ink focus:outline-none focus:ring-1 focus:ring-mint-ink"
-                    >
-                      <option value="">Pilih bahan</option>
-                      {bahanOptions.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.nama} ({b.satuan})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setSupHargaBahanId}
+                      options={[
+                        { value: "", label: "Pilih bahan" },
+                        ...bahanOptions.map((b) => ({
+                          value: b.id,
+                          label: `${b.nama} (${b.satuan})`,
+                        })),
+                      ]}
+                      className="min-h-[38px] rounded-[10px] px-2.5 text-[12px]"
+                    />
                   </div>
 
                   <div className="flex flex-col gap-1">
@@ -3626,16 +3627,20 @@ export function OperationsPage() {
                     >
                       Zona Waktu
                     </label>
-                    <select
+                    <AppSelect
                       id="cfg-zona-waktu"
                       value={cfgZonaWaktu}
-                      onChange={(e) => setCfgZonaWaktu(e.target.value)}
-                      className="min-h-[40px] rounded-[12px] border border-mint-outline bg-mint-subtle px-3 text-[13px] text-mint-ink focus:border-mint-ink focus:bg-mint-card focus:outline-none"
-                    >
-                      <option value="Asia/Jakarta">WIB (Asia/Jakarta)</option>
-                      <option value="Asia/Makassar">WITA (Asia/Makassar)</option>
-                      <option value="Asia/Jayapura">WIT (Asia/Jayapura)</option>
-                    </select>
+                      onChange={setCfgZonaWaktu}
+                      options={[
+                        { value: "Asia/Jakarta", label: "WIB (Asia/Jakarta)" },
+                        {
+                          value: "Asia/Makassar",
+                          label: "WITA (Asia/Makassar)",
+                        },
+                        { value: "Asia/Jayapura", label: "WIT (Asia/Jayapura)" },
+                      ]}
+                      className="min-h-[40px] rounded-[12px] px-3 text-[13px]"
+                    />
                   </div>
 
                   <button
@@ -3767,17 +3772,16 @@ export function OperationsPage() {
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      <select
-                        aria-label="Peran akun"
+                      <AppSelect
+                        ariaLabel="Peran akun"
                         value={staffPeran}
-                        onChange={(e) =>
-                          setStaffPeran(e.target.value as "staf" | "pemilik")
-                        }
-                        className="min-h-[38px] rounded-[10px] border border-mint-outline px-2.5 text-[12px]"
-                      >
-                        <option value="staf">Staf Dapur</option>
-                        <option value="pemilik">Pemilik</option>
-                      </select>
+                        onChange={(v) => setStaffPeran(v as "staf" | "pemilik")}
+                        options={[
+                          { value: "staf", label: "Staf Dapur" },
+                          { value: "pemilik", label: "Pemilik" },
+                        ]}
+                        className="min-h-[38px] rounded-[10px] px-2.5 text-[12px]"
+                      />
                       <input
                         aria-label="Kontak staf"
                         type="text"
@@ -3805,17 +3809,17 @@ export function OperationsPage() {
                       placeholder="User ID (UUID)"
                       className="min-h-[36px] flex-1 rounded-[10px] border border-mint-outline px-2.5 font-mono text-[11px]"
                     />
-                    <select
-                      aria-label="Status aktif pengguna"
+                    <AppSelect
+                      ariaLabel="Status aktif pengguna"
                       value={toggleUserAktif ? "true" : "false"}
-                      onChange={(e) =>
-                        setToggleUserAktif(e.target.value === "true")
-                      }
-                      className="min-h-[36px] rounded-[10px] border border-mint-outline px-2 text-[12px]"
-                    >
-                      <option value="true">Aktifkan</option>
-                      <option value="false">Nonaktifkan</option>
-                    </select>
+                      onChange={(v) => setToggleUserAktif(v === "true")}
+                      options={[
+                        { value: "true", label: "Aktifkan" },
+                        { value: "false", label: "Nonaktifkan" },
+                      ]}
+                      wrapperClassName="w-[126px] shrink-0"
+                      className="min-h-[36px] rounded-[10px] px-2.5 text-[12px]"
+                    />
                     <button
                       type="button"
                       disabled={

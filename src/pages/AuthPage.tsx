@@ -634,7 +634,7 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
                       </button>
                     </div>
                     <span className="text-[12px] text-mint-muted">
-                      Minimal 8 karakter. Akun pertama otomatis menjadi Pemilik.
+                      Minimal 8 karakter.
                     </span>
                   </div>
 

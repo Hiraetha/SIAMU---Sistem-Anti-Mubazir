@@ -59,6 +59,7 @@
     font-family: var(--font-sans);
     color: var(--color-ink);
     background-color: var(--color-canvas);
+    scrollbar-gutter: stable;
     -webkit-font-smoothing: antialiased;
   }
 

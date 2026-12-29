@@ -525,24 +525,51 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
                   className="dash-fade flex flex-col gap-3"
                   noValidate
                 >
-                  <div className="flex flex-col gap-1">
-                    <label
-                      htmlFor="reg-nama"
-                      className="text-[13px] font-semibold text-mint-ink"
-                    >
-                      Nama Lengkap
-                    </label>
-                    <input
-                      id="reg-nama"
-                      name="nama"
-                      type="text"
-                      autoComplete="name"
-                      required
-                      value={regNama}
-                      onChange={(e) => setRegNama(e.target.value)}
-                      placeholder="Contoh: Ibu Sari"
-                      className="min-h-[44px] w-full rounded-[12px] border border-mint-outline bg-mint-card px-4 text-[14px] text-mint-ink placeholder:text-mint-muted focus:border-mint-ink focus:outline-none"
-                    />
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="reg-nama"
+                        className="text-[13px] font-semibold text-mint-ink"
+                      >
+                        Nama Lengkap
+                      </label>
+                      <input
+                        id="reg-nama"
+                        name="nama"
+                        type="text"
+                        autoComplete="name"
+                        required
+                        value={regNama}
+                        onChange={(e) => setRegNama(e.target.value)}
+                        placeholder="Contoh: Ibu Sari"
+                        className="min-h-[44px] w-full rounded-[12px] border border-mint-outline bg-mint-card px-3.5 text-[14px] text-mint-ink placeholder:text-mint-muted focus:border-mint-ink focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="reg-kontak"
+                        className="text-[13px] font-semibold text-mint-ink"
+                      >
+                        Kontak / WA{" "}
+                        <span className="font-normal text-mint-muted">
+                          (Opsional)
+                        </span>
+                      </label>
+                      <input
+                        id="reg-kontak"
+                        name="kontak"
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel"
+                        value={regKontak}
+                        onChange={(e) =>
+                          setRegKontak(formatPhoneByFourDigits(e.target.value))
+                        }
+                        placeholder="0812-3456-7890"
+                        className="min-h-[44px] w-full rounded-[12px] border border-mint-outline bg-mint-card px-3.5 text-[14px] text-mint-ink placeholder:text-mint-muted focus:border-mint-ink focus:outline-none"
+                      />
+                    </div>
                   </div>
 
                   <div className="flex flex-col gap-1">
@@ -561,31 +588,6 @@ export function AuthPage({ initialMode = "login" }: AuthPageProps) {
                       value={regEmail}
                       onChange={(e) => setRegEmail(e.target.value)}
                       placeholder="contoh: pemilik@siamu.id"
-                      className="min-h-[44px] w-full rounded-[12px] border border-mint-outline bg-mint-card px-4 text-[14px] text-mint-ink placeholder:text-mint-muted focus:border-mint-ink focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <label
-                      htmlFor="reg-kontak"
-                      className="text-[13px] font-semibold text-mint-ink"
-                    >
-                      Kontak / WhatsApp{" "}
-                      <span className="font-normal text-mint-muted">
-                        (Opsional)
-                      </span>
-                    </label>
-                    <input
-                      id="reg-kontak"
-                      name="kontak"
-                      type="tel"
-                      inputMode="numeric"
-                      autoComplete="tel"
-                      value={regKontak}
-                      onChange={(e) =>
-                        setRegKontak(formatPhoneByFourDigits(e.target.value))
-                      }
-                      placeholder="Contoh: 0812-3456-7890"
                       className="min-h-[44px] w-full rounded-[12px] border border-mint-outline bg-mint-card px-4 text-[14px] text-mint-ink placeholder:text-mint-muted focus:border-mint-ink focus:outline-none"
                     />
                   </div>

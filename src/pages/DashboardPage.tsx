@@ -380,18 +380,16 @@ export function DashboardPage() {
   };
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) return;
     if (showLiveSkeleton) return;
     if (notaModalOpen || agentModalOpen || guideModalOpen || tourOpen) return;
-    if (hasCompletedOnboardingTour(user.id)) return;
+    if (hasCompletedOnboardingTour(tourAccountKey)) return;
 
     const timer = window.setTimeout(() => {
       setTourOpen(true);
     }, 350);
     return () => window.clearTimeout(timer);
   }, [
-    isAuthenticated,
-    user?.id,
+    tourAccountKey,
     showLiveSkeleton,
     notaModalOpen,
     agentModalOpen,

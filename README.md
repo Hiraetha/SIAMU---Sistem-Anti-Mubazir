@@ -28,7 +28,7 @@ SIAMU membantu pemilik dan staf warung makan mengubah catatan stok harian serta 
 - **Evaluasi Harian Adaptif (`/evaluasi`)**:
   - Kuesioner adaptif hingga 2 ronde dengan 7 tipe komponen input (`PILIHAN_TUNGGAL`, `PILIHAN_GANDA`, `ANGKA`, `YA_TIDAK`, `WAKTU`, `SKALA`, `TEKS_PENDEK`), simpan draf otomatis, opsi *Tidak tahu / Lewati*, koneksi SSE live + *auto-polling fallback*, pemilih kandidat rencana Agen AI, input catatan keluhan pemilik, kartu **Saran Penyesuaian Besok** (porsi & harga), serta **Riwayat Evaluasi**.
 - **Operasional, Master Data & Audit (`/operasional`)**:
-  - Manajemen stok & mutasi FEFO, Menu Harian & pencatatan realisasi penjualan, kalkulasi restock & siklus PO Supplier, Master Bahan/Menu/Resep/Supplier, **Panduan Masak AI** & **Foto Menu AI** (*async polling* + muat gambar terproteksi JWT), Pengaturan Warung, Manajemen Pengguna, dan verifikasi **Audit Trail**.
+  - Manajemen stok & mutasi FEFO, Menu Harian & pencatatan realisasi penjualan, kalkulasi restock & siklus PO Supplier, Master Bahan/Menu/Resep/Supplier, **Panduan Masak AI**, Pengaturan Warung, Manajemen Pengguna, dan verifikasi **Audit Trail**.
 - **Menu Publik Hari Ini (`/menu-hari-ini`)**:
   - Tampilan menu siap bagikan yang tersinkronisasi dengan keputusan Gerbang 2 & 3, dilengkapi tombol **Salin Teks WA** dan **Bagikan ke WhatsApp (`wa.me`)**.
 
@@ -126,7 +126,7 @@ Daftar variabel lingkungan yang digunakan:
 1. Masuk melalui `/login` menggunakan akun **Pemilik** (lihat bagian *Demo Credentials*).
 2. **Impor Stok**: Klik **Scan & Impor Nota** di header Dashboard -> unggah foto nota, tempel teks nota, atau unduh **Templat Excel (`.xlsx`)** lalu unggah kembali -> periksa baris staging -> klik **Konfirmasi Masuk Batch FEFO**.
 3. **Jalankan Agen AI**: Klik **Agen AI** -> pilih **Rencana Harian** (jawab pertanyaan agen jika diminta) atau **Ide Resep AI** -> tinjau HPP & saran harga -> klik **Terima & Terapkan Rencana**.
-4. **Approval & Operasional**: Tinjau antrean persetujuan di **Kolom 03** Dashboard, atau kelola master menu (termasuk **Buat Panduan Masak** & **Buat Foto Menu AI**) di `/operasional`.
+4. **Approval & Operasional**: Tinjau antrean persetujuan di **Kolom 03** Dashboard, atau kelola master menu (termasuk **Buat Panduan Masak AI**) di `/operasional`.
 5. **Evaluasi Tutup Hari**: Buka **`Menu ▾` -> `Evaluasi`** (`/evaluasi`), pilih tanggal atau rencana Agen AI, isi catatan pemilik (opsional), lalu klik **Mulai Evaluasi Harian** untuk menjawab kuesioner singkat dan mendapatkan **Saran Penyesuaian Besok**.
 
 ---

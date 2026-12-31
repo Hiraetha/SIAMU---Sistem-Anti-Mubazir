@@ -60,7 +60,7 @@ export function LandingPage() {
               className="lp-reveal font-display text-[clamp(2.5rem,5vw,4rem)] font-bold leading-[1.08] tracking-[-0.02em] text-mint-ink"
               style={{ animationDelay: "40ms" }}
             >
-              SIAMU-WEB
+              SIAMU
             </h1>
           </div>
 

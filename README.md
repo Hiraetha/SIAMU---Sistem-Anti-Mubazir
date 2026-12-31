@@ -141,8 +141,6 @@ Aplikasi dapat dicoba langsung **tanpa login** (Mode Demo lokal), atau menggunak
 | **Staf (`staf`)** | `staf@siamu.id` | `siamu!Database` | Operasional harian: impor stok, mutasi stok FEFO, dan pencatatan realisasi penjualan. |
 | **Mode Demo (Tanpa Login)** | *Tidak perlu login* | *Tidak perlu login* | Langsung buka `/dashboard` untuk simulasi lokal interaktif seluruh alur utama. |
 
-> **Catatan Registrasi (`/register`):** Sesuai aturan keamanan backend SIAMU, pendaftaran akun baru setelah Pemilik pertama terdaftar akan otomatis mendapatkan peran **`staf`**. Gunakan akun **Pemilik** di atas untuk menguji fitur khusus Pemilik.
-
 ---
 
 ## 8. License & Acknowledgments

@@ -58,8 +58,7 @@
   html {
     font-family: var(--font-sans);
     color: var(--color-ink);
-    background-color: var(--color-canvas);
-    scrollbar-gutter: stable;
+    background-color: var(--color-mint-canvas);
     -webkit-font-smoothing: antialiased;
   }
 
